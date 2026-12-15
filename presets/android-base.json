@@ -1,0 +1,106 @@
+{
+  "id": "android-base",
+  "title": "Android: общие правила (не используется напрямую)",
+  "abstract": true,
+  "platform": "android",
+  "languages": [
+    "kotlin",
+    "java"
+  ],
+  "detect": {
+    "files": [
+      "build.gradle",
+      "build.gradle.kts",
+      "settings.gradle",
+      "settings.gradle.kts"
+    ]
+  },
+  "sources": {
+    "skip_dirs": [
+      "buildSrc",
+      "build-logic",
+      "build-logic-settings",
+      "gradle"
+    ],
+    "skip_parts": []
+  },
+  "version": [
+    {
+      "file": "gradle.properties",
+      "regex": "^(?:[\\w.]+\\.)?versionName\\s*=\\s*(.+)$"
+    },
+    {
+      "file": "app/build.gradle.kts",
+      "regex": "versionName\\s*=\\s*\\\"([^\\\"]+)\\\""
+    },
+    {
+      "file": "app/build.gradle",
+      "regex": "versionName\\s+[\\\"']([^\\\"']+)"
+    }
+  ],
+  "modules": {},
+  "screens": {
+    "base_classes": {},
+    "exclude_base_classes": [],
+    "exclude_name_regex": "^(?:Base|Abstract)[A-Z]|Preview$"
+  },
+  "viewmodel": {
+    "patterns": [
+      "(?:hiltViewModel|viewModel|koinViewModel|assistedViewModel|activityViewModels|viewModels|getViewModel)\\s*<\\s*(\\w+)",
+      ":\\s*(\\w+ViewModel)\\s*(?:=|by)\\s*(?:hiltViewModel|viewModel|koinViewModel|activityViewModels|viewModels)",
+      "\\bViewModelProvider\\s*\\([^)]*\\)\\s*(?:\\.get|\\[)\\s*\\(?\\s*(\\w+)::class"
+    ]
+  },
+  "navigation": {
+    "mode": "window",
+    "markers": [],
+    "after_window": 0,
+    "require_marker": false,
+    "class_ref_patterns": [],
+    "default_type": "forward"
+  },
+  "routes": {
+    "enabled": false
+  },
+  "nav_graph_xml": false,
+  "entries": {
+    "app_modules": [
+      "app"
+    ],
+    "app_class_suffixes": [
+      "Activity",
+      "Application"
+    ],
+    "app_conforms": [],
+    "deeplink_class_regex": "Deep[lL]ink",
+    "deeplink_parents": [],
+    "deeplink_branch_regex": "\\bis\\s+([A-Z][\\w.]*(?:Route|Link|Destination|Deeplink|DeepLink)[\\w.]*)\\s*->|\"([\\w./:-]+)\"\\s*->",
+    "feature_api": null
+  },
+  "owners": {
+    "via_construction": false
+  },
+  "analytics": {
+    "send_regex": [
+      "\\b(?:send|track|report|log)\\w*\\s*\\(\\s*(?:(?:name|event|eventName|tag|metric)\\s*[=:]\\s*)?(\"(?:[^\"\\\\]|\\\\.)+\"|[A-Z][A-Z0-9_]{2,}|[A-Z]\\w*\\.[A-Za-z]\\w*(?:\\.[A-Za-z]\\w*)?|\\.[a-z]\\w*)"
+    ],
+    "name_arg_regex": [
+      "\\b(?:name|eventName)\\s*=\\s*([A-Z][A-Z0-9_]{2,}|\\\"(?:[^\\\"\\\\]|\\\\.)+\\\")"
+    ],
+    "catalog_kotlin_objects": true,
+    "catalog_enums": true
+  },
+  "toggles": {
+    "delegate": null,
+    "call_regex": [
+      "\\b\\w*(?:[Tt]oggle|[Ff]eature|[Ff]lag|[Rr]emoteConfig)\\w*\\s*\\.\\s*(?:is\\w*Enabled|isOn|getBoolean|isActive)\\s*\\(\\s*([^()]{1,80}?)\\s*\\)"
+    ]
+  },
+  "network": {
+    "endpoint_regex": [
+      "@(?P<method>GET|POST|PUT|DELETE|PATCH|HEAD)\\s*\\(\\s*(?:value\\s*=\\s*)?(?P<ep>\\\"[^\\\"]*\\\"|[A-Z][A-Z0-9_]+)",
+      "\\b\\w*[Cc]lient\\s*\\.\\s*(?P<method>get|post|put|delete|patch)\\s*(?:<[^>(]*>)?\\s*\\(\\s*(?:urlString\\s*=\\s*)?(?P<ep>\\\"[^\\\"]+\\\"|[A-Z][A-Z0-9_]+)"
+    ],
+    "request_types_regex": null
+  }
+}

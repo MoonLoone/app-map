@@ -1,0 +1,1104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "app-map.schema.json",
+  "title": "Карта мобильного приложения (app-map.json)",
+  "description": "Сырые данные карты, которую строит скилл app-map. facts.json имеет ту же форму без полей, которые добавляет build.py: title/desc от модели, c/r/groups (раскладка), insights, stats, diff. Новые поля могут появляться в младших версиях схемы (1.x); потребитель должен игнорировать незнакомые поля. С версии 1.6 у каждого экрана есть корень навигации: узлы kind entry (старт приложения), deeplink, external (вход из другой фичи), unknown (вход не найден) с root: true. Части экранов (шторки, фильтры, состояния) свёрнуты в поле parts экрана-владельца. back у экрана и returns на верхнем уровне — куда ведёт «Назад» с учётом замены экрана, очистки стека и popUpTo.",
+  "type": "object",
+  "required": [
+    "meta",
+    "nodes",
+    "edges"
+  ],
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": [
+        "schemaVersion",
+        "name",
+        "scope",
+        "platform"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "description": "Версия схемы, сейчас 1.7. Мажорная часть меняется только при несовместимых изменениях. 1.3: entryPoints, events у insights. 1.6: корни навигации (root, kind external/unknown, тип перехода unknown), parts, back, returns, popTo/inclusive/backTo у переходов, stats.roots и stats.folded. 1.7: удалены поля изображений экранов; формат карты — HTML и JSON."
+        },
+        "name": {
+          "type": "string",
+          "description": "Имя карты: последняя часть пути scope или app"
+        },
+        "scope": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Пути фич относительно корня репозитория или [\"all\"]"
+        },
+        "app": {
+          "type": "string",
+          "description": "Имя каталога репозитория"
+        },
+        "version": {
+          "type": "string",
+          "description": "Версия приложения из файлов сборки, если профиль умеет её найти"
+        },
+        "platform": {
+          "enum": [
+            "android",
+            "ios"
+          ]
+        },
+        "profile": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Цепочка профиля: пресеты и профиль проекта"
+        },
+        "commit": {
+          "type": "string",
+          "description": "Короткий хеш HEAD; пусто, если git нет"
+        },
+        "branch": {
+          "type": "string",
+          "description": "Ветка; пусто, если git нет"
+        },
+        "generatedAt": {
+          "type": "string",
+          "description": "Время сбора фактов, ISO 8601 с часовым поясом"
+        },
+        "factsHash": {
+          "type": "string",
+          "description": "Отпечаток nodes+edges+unresolved из facts.json. Одинаковый хеш — одинаковые факты"
+        },
+        "diffBase": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "С каким снимком сравнивалась карта: путь относительно каталога карты (обычно history/<время>_<коммит>.json)"
+        },
+        "diff": {
+          "$ref": "#/$defs/diff"
+        },
+        "stats": {
+          "type": "object",
+          "properties": {
+            "screens": {
+              "type": "integer"
+            },
+            "edges": {
+              "type": "integer",
+              "description": "Переходы между экранами (без переходов от корней и без возвратов)"
+            },
+            "events": {
+              "type": "integer",
+              "description": "Уникальные имена событий на экранах scope"
+            },
+            "toggles": {
+              "type": "integer"
+            },
+            "unresolvedLeft": {
+              "type": "integer"
+            },
+            "llm": {
+              "type": "object",
+              "description": "Сколько ответов модели применено",
+              "additionalProperties": {
+                "type": "integer"
+              }
+            },
+            "roots": {
+              "type": "object",
+              "description": "Число корней навигации по видам: entry, deeplink, external, unknown",
+              "additionalProperties": {
+                "type": "integer"
+              }
+            },
+            "folded": {
+              "type": "integer",
+              "description": "Сколько частей экранов свёрнуто в экраны-владельцы"
+            }
+          }
+        },
+        "roots": {
+          "type": "array",
+          "description": "Корни дерева навигации по порядку: экраны старта приложения (app), входы из других фич (feature), экраны, которые открываются только по диплинку (deeplink), и узел «Вход не найден» (unknown)",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "kind",
+              "order"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "app",
+                  "feature",
+                  "deeplink",
+                  "unknown"
+                ]
+              },
+              "order": {
+                "type": "integer"
+              },
+              "title": {
+                "type": "string"
+              },
+              "screens": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "noEntry": {
+          "type": "integer",
+          "description": "Экранов, для которых не найдено, откуда они открываются (ветка «Вход не найден»)"
+        },
+        "quality": {
+          "type": "object",
+          "description": "Проверка графа после сборки: сколько переходов между экранами чем подтверждено",
+          "properties": {
+            "edges": {
+              "type": "integer"
+            },
+            "byEvidence": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer"
+              }
+            },
+            "confirmed": {
+              "type": "integer"
+            },
+            "guessed": {
+              "type": "integer",
+              "description": "переходы-догадки (evidence di)"
+            },
+            "dangling": {
+              "type": "integer"
+            },
+            "noEntry": {
+              "type": "integer"
+            },
+            "unresolved": {
+              "type": "integer"
+            },
+            "screensWithoutEvents": {
+              "type": "integer"
+            }
+          }
+        },
+        "startup": {
+          "type": "object",
+          "description": "Проверенные стартовые маршруты из startup.json",
+          "required": [
+            "roots",
+            "ways",
+            "limitations",
+            "contextScreens",
+            "pathEdges"
+          ],
+          "properties": {
+            "roots": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "condition",
+                  "sources"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "condition": {
+                    "type": "string"
+                  },
+                  "sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "ways": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "title",
+                  "condition",
+                  "first",
+                  "sources"
+                ],
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "condition": {
+                    "type": "string"
+                  },
+                  "first": {
+                    "type": "string"
+                  },
+                  "sources": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "limitations": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "contextScreens": {
+              "type": "integer"
+            },
+            "pathEdges": {
+              "type": "integer"
+            }
+          }
+        },
+        "requestReview": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    },
+    "edges": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/edge"
+      }
+    },
+    "unresolved": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/unresolved"
+      }
+    },
+    "groups": {
+      "type": "array",
+      "description": "Не используется с версии 1.5 (было: рамки фич). Всегда пустой список",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "c",
+          "r",
+          "w",
+          "h"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "c": {
+            "type": "number"
+          },
+          "r": {
+            "type": "number"
+          },
+          "w": {
+            "type": "number"
+          },
+          "h": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "returns": {
+      "type": "array",
+      "description": "Не используется с версии 1.5: возвраты не рисуются, «Назад» — в поле back экрана",
+      "items": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "explicit": {
+            "type": "boolean",
+            "description": "true — явный возврат в коде (popBackStack до экрана)"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "node": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "cls",
+        "file",
+        "line"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Устойчивый id: имя класса экрана или <модуль>:<класс>.<член> для точек входа. Не меняется между сборками, пока не переименован класс"
+        },
+        "kind": {
+          "enum": [
+            "screen",
+            "dialog",
+            "entry",
+            "deeplink",
+            "external",
+            "unknown"
+          ],
+          "description": "screen, dialog — экраны; корни навигации: entry — старт приложения, deeplink — диплинк, external — вход из другой фичи, unknown — вход не найден"
+        },
+        "cls": {
+          "type": "string"
+        },
+        "fq": {
+          "type": "string",
+          "description": "Полное имя класса, если известен пакет"
+        },
+        "module": {
+          "type": "string"
+        },
+        "feature": {
+          "type": "string",
+          "description": "Путь фичи, как в profile_tool.py features"
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer"
+        },
+        "inScope": {
+          "type": "boolean",
+          "description": "false — экран соседней фичи, на который есть переход из scope"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "titleBy": {
+          "enum": [
+            "llm",
+            "auto"
+          ],
+          "description": "llm — название предложила модель, auto — из имени класса"
+        },
+        "desc": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Описание от модели"
+        },
+        "api": {
+          "type": "string",
+          "description": "entry: класс API"
+        },
+        "member": {
+          "type": "string",
+          "description": "entry: метод или свойство"
+        },
+        "memberKind": {
+          "type": "string"
+        },
+        "route": {
+          "type": "string",
+          "description": "Маршрут или шаблон диплинка, если найден"
+        },
+        "vms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "cls"
+            ],
+            "properties": {
+              "cls": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "events": {
+          "type": "array",
+          "description": "События аналитики, достижимые с экрана",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "via": {
+                "type": "string",
+                "description": "Через какой файл или метод фасада найдено"
+              },
+              "file": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "toggles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Идентификаторы фича-тогглов"
+        },
+        "endpoints": {
+          "type": "array",
+          "description": "В facts.json — кандидаты DI; в итоговой карте — только подтверждённые цепочки сетевых вызовов.",
+          "items": {
+            "type": "object",
+            "required": [
+              "endpoint"
+            ],
+            "properties": {
+              "endpoint": {
+                "type": "string"
+              },
+              "service": {
+                "type": "string"
+              },
+              "fn": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "request": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "response": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "file": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer"
+              },
+              "status": {
+                "enum": [
+                  "network",
+                  "cached",
+                  "earlier",
+                  "excluded"
+                ]
+              },
+              "phase": {
+                "enum": [
+                  "init",
+                  "action",
+                  "background",
+                  "before"
+                ]
+              },
+              "condition": {
+                "type": "string"
+              },
+              "chain": {
+                "type": "string"
+              },
+              "sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "origin": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "endpointsTruncated": {
+          "type": "boolean"
+        },
+        "insights": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "level": {
+                "enum": [
+                  "info",
+                  "warn"
+                ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "go": {
+                "type": "string",
+                "description": "id связанного узла"
+              },
+              "events": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Для предупреждения об общих событиях: имена событий, которые совпадают с экраном go"
+              }
+            }
+          }
+        },
+        "c": {
+          "type": "number",
+          "description": "Колонка полностью раскрытого дерева (глубина)"
+        },
+        "r": {
+          "type": "number",
+          "description": "Строка на схеме"
+        },
+        "change": {
+          "enum": [
+            "added",
+            "changed"
+          ],
+          "description": "Отличие от снимка meta.diffBase"
+        },
+        "changeNotes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "entryPoints": {
+          "type": "array",
+          "description": "Точки входа, которые открывают этот экран: старт приложения (app) или вход из другой фичи (feature). Диплинки — в deeplinks",
+          "items": {
+            "type": "object",
+            "required": [
+              "kind",
+              "title"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "app",
+                  "feature",
+                  "deeplink"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string",
+                "description": "Тип перехода от точки входа к экрану"
+              },
+              "file": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer"
+              },
+              "root": {
+                "type": "boolean",
+                "description": "true — точку входа не вызывают другие экраны этой карты, с неё начинаются пути"
+              },
+              "cond": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Условие по тогглу, как у перехода"
+              },
+              "cls": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "root": {
+          "type": "boolean",
+          "description": "true — корень навигации (entry, deeplink, external, unknown)"
+        },
+        "parts": {
+          "type": "array",
+          "description": "Части и состояния экрана, свёрнутые в него: шторки, фильтры, режимы. На карте не рисуются",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "title",
+              "reason"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "cls": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer"
+              },
+              "reason": {
+                "type": "string",
+                "description": "Почему свёрнуто: модель, диалог или шторка внутри экрана, тот же ViewModel"
+              },
+              "desc": {
+                "type": "string"
+              },
+              "openedBy": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Подписи переходов, которыми часть открывалась"
+              }
+            }
+          }
+        },
+        "back": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Куда ведёт «Назад»: id экранов, exit (выход из приложения), other (в фичу, откуда открыли), ? (неизвестно)"
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Родитель в дереве: экран, с которого в ветку попадают раньше всего"
+        },
+        "depth": {
+          "type": "integer",
+          "description": "Число переходов от таба"
+        },
+        "deeplinks": {
+          "type": "array",
+          "description": "Диплинки, которые открывают экран. На графе не рисуются, показываются в панели экрана",
+          "items": {
+            "type": "object",
+            "required": [
+              "uri"
+            ],
+            "properties": {
+              "uri": {
+                "type": "string"
+              },
+              "file": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "branch": {
+          "type": "string",
+          "description": "id корня ветки, в которой стоит экран (или no_entry)"
+        },
+        "branchRoot": {
+          "type": "boolean",
+          "description": "Экран — корень ветки"
+        },
+        "rootKind": {
+          "enum": [
+            "app",
+            "feature",
+            "deeplink",
+            "unknown"
+          ],
+          "description": "Вид корня ветки"
+        },
+        "startupContext": {
+          "type": "boolean"
+        },
+        "startupRoot": {
+          "type": "boolean"
+        },
+        "endpointCandidates": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Непроверенные кандидаты DI, не включаются в HTML."
+        },
+        "requestData": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "description": "Кеш, предзагрузка и исключённые кандидаты; excluded не включаются в HTML."
+        },
+        "requestReview": {
+          "enum": [
+            "partial",
+            "unreviewed"
+          ]
+        }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": [
+        "id",
+        "from",
+        "to",
+        "type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Id внутри одной сборки (E1, E2…, L<n> — источник указала модель). Между сборками сравнивайте по from+to+type"
+        },
+        "from": {
+          "type": "string",
+          "description": "id узла-источника"
+        },
+        "to": {
+          "type": "string",
+          "description": "id узла-цели"
+        },
+        "type": {
+          "enum": [
+            "forward",
+            "replace",
+            "clear",
+            "dialog",
+            "toggle",
+            "back",
+            "tab",
+            "provide",
+            "deeplink",
+            "unknown"
+          ],
+          "description": "unknown — от узла «Вход не найден»; clear и replace могут быть выведены из popTo"
+        },
+        "via": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Через какой вызов или API фичи"
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer"
+        },
+        "sites": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Все места в коде: <файл>:<строка>"
+        },
+        "cond": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "toggles": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "on": {
+              "type": "boolean"
+            }
+          }
+        },
+        "provenance": {
+          "enum": [
+            "static",
+            "llm"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "labelBy": {
+          "enum": [
+            "llm"
+          ]
+        },
+        "change": {
+          "enum": [
+            "added"
+          ]
+        },
+        "popTo": {
+          "type": "string",
+          "description": "popUpTo: id экрана, start (стартовый экран графа), graph (весь граф), stackRoot (корень текущего стека, сохраняется) или ?имя, если не распознано"
+        },
+        "inclusive": {
+          "type": "boolean"
+        },
+        "stackRoot": {
+          "type": "boolean",
+          "description": "Вход в подтверждённый отдельный стек: экран-цель является его корнем"
+        },
+        "backTo": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Куда ведёт «Назад» после этого перехода; как back у экрана"
+        },
+        "tree": {
+          "type": "boolean",
+          "description": "Переход — ветка дерева (от родителя к экрану). Остальные переходы — связи, видны у выбранного экрана"
+        },
+        "evidence": {
+          "enum": [
+            "direct",
+            "chain",
+            "declared",
+            "di",
+            "llm",
+            "unknown"
+          ],
+          "description": "Чем подтверждён переход: direct — вызов в коде экрана или его ViewModel; chain — найдена цепочка вызовов до экрана (роутер, API фичи, блок на чужом экране); declared — навигационный граф, маршруты, манифест; di — догадка по внедрению зависимостей (на карте скрыта); llm — источник выбрала модель; unknown — факты старой версии"
+        },
+        "chain": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Цепочка вызовов от экрана до места перехода: Класс.метод по порядку"
+        },
+        "startupPath": {
+          "type": "boolean"
+        },
+        "startupAdded": {
+          "type": "boolean"
+        }
+      }
+    },
+    "unresolved": {
+      "type": "object",
+      "required": [
+        "id",
+        "target",
+        "type",
+        "file",
+        "line"
+      ],
+      "description": "Переход, у которого не удалось определить экран-источник",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "via": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer"
+        },
+        "context": {
+          "type": "string",
+          "description": "Класс, в котором найден вызов"
+        },
+        "module": {
+          "type": "string"
+        },
+        "cond": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "id экранов, которые могут быть источником"
+        },
+        "resolved": {
+          "type": "boolean",
+          "description": "true — модель выбрала источник, переход добавлен в edges"
+        }
+      }
+    },
+    "diff": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Отличия от прошлой сборки этой карты (или от --base). null — сравнивать не с чем",
+      "properties": {
+        "base": {
+          "type": "object",
+          "properties": {
+            "commit": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "branch": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "generatedAt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "nodesAdded": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "nodesChanged": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "nodesRemoved": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "kind": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "inScope": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "edgesAdded": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Ключи <from>><to>:<type>"
+        },
+        "edgesRemoved": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              },
+              "fromTitle": {
+                "type": "string"
+              },
+              "toTitle": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

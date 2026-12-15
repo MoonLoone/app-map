@@ -1,0 +1,691 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Карта приложения</title>
+<style>
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #f0f2f5;
+  --text: #1b1f24;
+  --muted: #5b6573;
+  --border: #d8dde4;
+  --accent: #1f7a4d;
+  --accent-soft: #e3f3ea;
+  --entry: #2d5fb8;
+  --entry-soft: #e6eefb;
+  --external: #6b7280;
+  --external-soft: #eef0f3;
+  --deeplink: #8a4fc7;
+  --toggle: #b26a00;
+  --toggle-soft: #fff3e0;
+  --warn: #b42318;
+  --warn-soft: #fdecea;
+  --edge: #8a94a3;
+  --hl: #e0a800;
+  --code-bg: #f3f4f6;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14171b; --surface: #1c2026; --surface-2: #242a31; --text: #e6e9ed; --muted: #9aa4b2;
+    --border: #333a43; --accent: #4cc38a; --accent-soft: #1b3127; --entry: #7aa7ff; --entry-soft: #1d2a42;
+    --external: #9aa4b2; --external-soft: #262b32; --deeplink: #c08cf5; --toggle: #f0b45a; --toggle-soft: #3a2c14;
+    --warn: #ff8a80; --warn-soft: #3b1f1d; --edge: #6f7a88; --hl: #ffd34d; --code-bg: #15191e;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14171b; --surface: #1c2026; --surface-2: #242a31; --text: #e6e9ed; --muted: #9aa4b2;
+  --border: #333a43; --accent: #4cc38a; --accent-soft: #1b3127; --entry: #7aa7ff; --entry-soft: #1d2a42;
+  --external: #9aa4b2; --external-soft: #262b32; --deeplink: #c08cf5; --toggle: #f0b45a; --toggle-soft: #3a2c14;
+  --warn: #ff8a80; --warn-soft: #3b1f1d; --edge: #6f7a88; --hl: #ffd34d; --code-bg: #15191e;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  display: flex; flex-direction: column;
+}
+header {
+  padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--surface);
+  display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center;
+}
+header h1 { font-size: 17px; margin: 0; font-weight: 650; }
+header .sub { color: var(--muted); font-size: 12.5px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-left: auto; }
+.toolbar input[type="search"] {
+  width: 260px; max-width: 100%; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--text); font: inherit;
+}
+.toolbar label { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); font-size: 13px; cursor: pointer; white-space: nowrap; }
+.toolbar button, .panel button {
+  padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2);
+  color: var(--text); font: inherit; font-size: 13px; cursor: pointer;
+}
+.toolbar button:hover, .panel button:hover { border-color: var(--accent); }
+main { flex: 1; display: flex; min-height: 0; }
+#stage { flex: 1; position: relative; min-width: 0; overflow: hidden; }
+#svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+#svg.dragging { cursor: grabbing; }
+.legend {
+  position: absolute; left: 12px; bottom: 12px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 8px 10px; font-size: 12px; color: var(--muted); display: grid; gap: 4px;
+}
+.legend .row { display: flex; align-items: center; gap: 8px; }
+.legend summary { cursor: pointer; color: var(--muted); }
+.legend:not([open]) { padding: 6px 10px; }
+.legend svg { flex: none; }
+.panel {
+  width: 420px; max-width: 100%; border-left: 1px solid var(--border); background: var(--surface);
+  overflow-y: auto; padding: 16px;
+}
+.panel h2 { margin: 0 0 2px; font-size: 16px; }
+.panel .cls { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: var(--muted); word-break: break-all; }
+.panel h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 18px 0 6px; }
+.panel p { margin: 6px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip {
+  font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border);
+}
+.chip.ev { background: var(--accent-soft); border-color: transparent; }
+.chip.tg { background: var(--toggle-soft); border-color: transparent; }
+.chip.match { outline: 2px solid var(--hl); }
+.req { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
+.req .ep { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; word-break: break-all; }
+.req .m { font-weight: 700; font-size: 11px; color: var(--entry); margin-right: 6px; }
+.req .when { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+pre {
+  background: var(--code-bg); border-radius: 8px; padding: 8px 10px; margin: 6px 0 0; overflow-x: auto;
+  font-size: 12px; line-height: 1.4;
+}
+.links a { color: var(--entry); cursor: pointer; text-decoration: none; }
+.links a:hover { text-decoration: underline; }
+.links li { margin: 3px 0; }
+.links ul { margin: 0; padding-left: 18px; }
+.note { color: var(--muted); font-size: 12.5px; }
+.insight { border-left: 3px solid var(--toggle); background: var(--toggle-soft); padding: 8px 10px; border-radius: 6px; margin: 8px 0; font-size: 13px; }
+.insight.warn { border-color: var(--warn); background: var(--warn-soft); }
+.node rect { stroke-width: 1.5; }
+.node text { font-size: 12.5px; fill: var(--text); pointer-events: none; }
+.node .t2 { font-size: 11px; fill: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.node .badge { font-size: 10.5px; fill: var(--muted); }
+.node { cursor: pointer; }
+.node.screen rect.box { fill: var(--surface); stroke: var(--accent); }
+.node.entry rect.box { fill: var(--entry-soft); stroke: var(--entry); }
+.node.deeplink rect.box { fill: var(--entry-soft); stroke: var(--deeplink); stroke-dasharray: 4 3; }
+.node.external rect.box { fill: var(--external-soft); stroke: var(--external); stroke-dasharray: 2 3; }
+.node.selected rect.box { stroke-width: 3; }
+.node.match rect.box { stroke: var(--hl); stroke-width: 3; }
+.node.dim { opacity: .28; }
+.edge path { fill: none; stroke: var(--edge); stroke-width: 1.6; }
+.edge.replace path { stroke-dasharray: 7 4; }
+.edge.clear path { stroke-dasharray: 2 3; stroke-width: 2.2; }
+.edge.deeplink path { stroke: var(--deeplink); }
+.edge.toggle path { stroke: var(--toggle); }
+.edge.link path { stroke-opacity: .5; }
+.edge.guess path { stroke-dasharray: 2 4; stroke-opacity: .45; }
+.evid { font-size: 11.5px; color: var(--muted); }
+.node.root rect.box { fill: var(--entry-soft); stroke: var(--entry); stroke-width: 2; }
+.node.noentry rect.box { fill: var(--warn-soft); stroke: var(--warn); stroke-dasharray: 4 3; }
+.node.noentry .tg-c { stroke: var(--warn); }
+.node .tg-c { fill: var(--surface); stroke: var(--accent); stroke-width: 1.5; cursor: pointer; }
+.node.root .tg-c { stroke: var(--entry); }
+.node.external .tg-c { stroke: var(--external); }
+.node .tg-t { font-size: 10px; fill: var(--muted); text-anchor: middle; pointer-events: none; }
+.toolbar select { padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; }
+.crumbs { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+.crumbs a { color: var(--entry); cursor: pointer; }
+.dl { border: 1px solid var(--border); border-left: 3px solid var(--deeplink); border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; }
+.dl .uri { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; word-break: break-all; }
+.roottag { font-size: 11px; color: var(--entry); margin-left: 4px; }
+.edge text { font-size: 10.5px; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+.edge.hl path { stroke: var(--hl); stroke-width: 3; }
+.edge.dim { opacity: .18; }
+footer { padding: 6px 16px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); background: var(--surface); }
+@media (max-width: 860px) {
+  main { flex-direction: column; }
+  #stage { height: 60vh; flex: none; }
+  .panel { width: 100%; border-left: none; border-top: 1px solid var(--border); }
+  .toolbar { margin-left: 0; width: 100%; }
+  .toolbar input[type="search"] { width: 100%; }
+  .legend { display: none; }
+}
+
+.node.unknown rect.box { fill: var(--warn-soft); stroke: var(--warn); stroke-dasharray: 4 3; }
+.edge.unknown path { stroke: var(--warn); stroke-dasharray: 2 3; }
+.prov { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; border: 1px solid var(--deeplink); color: var(--deeplink); margin-left: 6px; white-space: nowrap; font-weight: 400; }
+.site { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--muted); word-break: break-all; }
+.filters { display: flex; flex-wrap: wrap; gap: 4px 12px; width: 100%; }
+.filters:empty { display: none; }
+details.more summary { cursor: pointer; color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+.chip[title] { cursor: help; }
+.node.chg-added rect.box { stroke: var(--accent); stroke-width: 3; }
+.node.chg-changed rect.box { stroke: var(--toggle); stroke-width: 3; }
+.edge.chg-added path { stroke: var(--accent); stroke-width: 2.2; }
+.insight.chg { border-color: var(--accent); background: var(--accent-soft); }
+.insight.info { border-color: var(--entry); background: var(--entry-soft); }
+svg.quiet .edge path { stroke-opacity: .38; }
+svg.quiet .edge text { display: none; }
+svg.quiet .edge.hl path { stroke-opacity: 1; }
+svg.quiet .edge.hl text { display: inline; }
+.node.related rect.box { stroke: var(--hl); stroke-width: 3; stroke-dasharray: 5 3; }
+.paths ol { padding-left: 22px; margin: 6px 0; }
+.paths li { margin: 5px 0; }
+.paths a { color: var(--entry); cursor: pointer; text-decoration: none; }
+.paths a.active { text-decoration: underline; }
+.golink { display: inline-block; margin-top: 6px; color: var(--entry); cursor: pointer; }
+.parts { margin: 0; padding-left: 18px; }
+.parts li { margin: 4px 0; }
+</style>
+
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="h1">Карта приложения</h1>
+    <div class="sub" id="sub"></div>
+  </div>
+  <div class="toolbar">
+    <input id="q" type="search" placeholder="Поиск: экран, событие, эндпоинт, тоггл, диплинк">
+    <button id="startupHome" type="button">Начало приложения</button>
+    <button id="expandAll" type="button">Развернуть всё</button>
+    <button id="collapseAll" type="button">Свернуть всё</button>
+    <button id="fit" type="button">Вписать</button>
+  </div>
+</header>
+<main>
+  <div id="stage">
+    <svg id="svg" xmlns="http://www.w3.org/2000/svg">
+      <g id="vp"><g id="edges"></g><g id="nodes"></g></g>
+    </svg>
+    <details class="legend" id="legend"><summary>Легенда</summary>
+      <div class="row"><svg width="34" height="12"><rect x="1" y="1" width="32" height="10" rx="3" fill="var(--entry-soft)" stroke="var(--entry)" stroke-width="1.5"/></svg><span id="legendRoot">точка входа — корень ветки</span></div>
+      <div class="row"><svg width="34" height="10"><line x1="0" y1="5" x2="34" y2="5" stroke="var(--edge)" stroke-width="1.6"/></svg>переход</div>
+      <div class="row"><svg width="34" height="10"><line x1="0" y1="5" x2="34" y2="5" stroke="var(--edge)" stroke-width="1.6" stroke-dasharray="7 4"/></svg>с заменой экрана</div>
+      <div class="row"><svg width="34" height="10"><line x1="0" y1="5" x2="34" y2="5" stroke="var(--edge)" stroke-width="2.2" stroke-dasharray="2 3"/></svg>с очисткой стека</div>
+      <div class="row"><svg width="34" height="10"><line x1="0" y1="5" x2="34" y2="5" stroke="var(--toggle)" stroke-width="1.6"/></svg>выбор по тогглу</div>
+      <div class="row"><svg width="34" height="10"><line x1="0" y1="5" x2="34" y2="5" stroke="var(--edge)" stroke-width="1.6" stroke-opacity=".5"/></svg>ещё один путь к экрану (у выбранного экрана)</div>
+      <div class="row" id="legendDiff" style="display:none"><svg width="34" height="10"><rect x="1" y="1" width="14" height="8" rx="2" fill="none" stroke="var(--accent)" stroke-width="2"/><rect x="19" y="1" width="14" height="8" rx="2" fill="none" stroke="var(--toggle)" stroke-width="2"/></svg>новое / изменённое с прошлой сборки</div>
+    </details>
+  </div>
+  <aside class="panel" id="panel"></aside>
+</main>
+<footer id="footer"></footer>
+<script>
+const DATA = /*__APP_MAP_DATA__*/null;
+const N = DATA.nodes, E = DATA.edges, META = DATA.meta;
+const W = 214, H = 66, CX = 270, RY = 92, PAD = 24, NO_ENTRY = "no_entry";
+const SCREEN = n => n.kind === "screen" || n.kind === "dialog";
+const BACK_TEXT = { exit: "выход из приложения (стек пуст)", other: "в фичу, из которой открыли экран", "?": "неизвестно: не найдено, откуда открывается экран" };
+const ENTRY_TEXT = { app: "Старт приложения", feature: "Вход из другой фичи" };
+const byId = Object.fromEntries(N.map(n => [n.id, n]));
+const EVIDENCE = { chain: "найден по цепочке вызовов", declared: "объявлен в навигационном графе, маршрутах или манифесте",
+  di: "догадка: экран получает класс с этим переходом через внедрение зависимостей, вызов не найден", llm: "источник указала модель" };
+const GUESSES = E.filter(e => e.evidence === "di" && byId[e.from] && byId[e.to]).length;
+const showGuess = false;
+const TYPE = { forward: "вперёд", replace: "с заменой экрана", clear: "с очисткой стека", dialog: "диалог", toggle: "по тогглу",
+  back: "возврат", tab: "вкладка", provide: "старт", deeplink: "по диплинку", unknown: "источник не найден" };
+const EDGE_CLASS = { replace: "replace", clear: "clear", toggle: "toggle" };
+const ROOT_LIST = (META.roots || []).filter(r => byId[r.id]);
+const ROOT_KIND = { app: "старт приложения", feature: "вход из другой фичи", deeplink: "только по диплинку", unknown: "вход не найден" };
+const branchTitle = id => byId[id] ? title(byId[id]) : "";
+
+const svg = document.getElementById("svg"), vp = document.getElementById("vp");
+const gE = document.getElementById("edges"), gN = document.getElementById("nodes"), panel = document.getElementById("panel");
+const NS = "http://www.w3.org/2000/svg";
+const el = (t, a = {}, p) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const title = n => n.title || n.cls;
+const nodeClass = n => n.id === NO_ENTRY ? "noentry" : (n.branchRoot ? "root" : (SCREEN(n) ? (n.inScope ? "screen" : "external") : n.kind));
+
+document.getElementById("h1").textContent = "Карта приложения · " + META.name;
+document.getElementById("sub").textContent = [META.app, META.platform === "ios" ? "iOS" : (META.platform === "android" ? "Android" : ""), META.version && "версия " + META.version, META.commit && "коммит " + META.commit,
+  META.generatedAt && META.generatedAt.slice(0, 16).replace("T", " "), "scope: " + META.scope.join(", "), diffText()].filter(Boolean).join(" · ");
+document.getElementById("footer").textContent = "Собрано скиллом app-map: факты взяты статическим анализом кода, названия экранов и подписи переходов предложила модель (помечены «модель»). Запросы показаны с запасом: всё, что достижимо по зависимостям ViewModel.";
+
+function baseText(b) {
+  return [b.commit && "коммит " + b.commit, b.branch && "ветка " + b.branch, b.generatedAt && b.generatedAt.slice(0, 16).replace("T", " ")].filter(Boolean).join(", ");
+}
+function diffText() {
+  const d = META.diff;
+  if (!d) return "";
+  const scr = N.filter(n => n.inScope && SCREEN(n));
+  const add = scr.filter(n => n.change === "added").length, chg = scr.filter(n => n.change === "changed").length;
+  const rm = d.nodesRemoved.filter(r => r.inScope && (r.kind === "screen" || r.kind === "dialog")).length;
+  return `с прошлой сборки (${baseText(d.base)}): экраны +${add} −${rm} ~${chg}, переходы +${d.edgesAdded.length} −${d.edgesRemoved.length}`;
+}
+if (META.diff) document.getElementById("legendDiff").style.display = "";
+
+// ---------- Дерево: корни — нижние табы, у каждого экрана один родитель ----------
+const KIDS = {};
+const treeEdge = {};
+E.forEach(e => { if (e.tree && byId[e.from] && byId[e.to]) { treeEdge[e.to] = e; } });
+N.forEach(n => { if (n.parent && byId[n.parent]) (KIDS[n.parent] = KIDS[n.parent] || []).push(n.id); });
+Object.values(KIDS).forEach(list => list.sort((a, b) => (byId[a].r || 0) - (byId[b].r || 0)));
+const ROOTS = ROOT_LIST.map(r => r.id);
+const kids = id => KIDS[id] || [];
+function ancestors(id) { const out = []; let n = byId[id]; while (n && n.parent && byId[n.parent]) { out.push(n.parent); n = byId[n.parent]; } return out; }
+function descCount(id) { let c = 0; kids(id).forEach(k => { c += 1 + descCount(k); }); return c; }
+
+let expanded = new Set(N.filter(n => n.startupContext || n.startupRoot).map(n => n.id)), selected = null, query = "", hoverId = null, pathSet = null, related = null;
+function canExpand(id) { return kids(id).length > 0; }
+
+// Раскладка как у mind map: колонка — глубина, строка — порядок видимых листьев; табы друг под другом.
+let visibleSet = new Set();
+function layout() {
+  visibleSet = new Set();
+  let row = 0;
+  const place = (id, depth) => {
+    const n = byId[id]; visibleSet.add(id); n.tx = PAD + depth * CX;
+    const ch = expanded.has(id) && canExpand(id) ? kids(id) : [];
+    if (!ch.length) { n.ty = PAD + row * RY; row += 1; return; }
+    ch.forEach(c => place(c, depth + 1));
+    n.ty = (byId[ch[0]].ty + byId[ch[ch.length - 1]].ty) / 2;
+  };
+  ROOTS.forEach(r => { place(r, 0); row += 0.35; });
+}
+
+const nodeEls = {};
+N.forEach(n => {
+  n.x = PAD; n.y = PAD;
+  const g = el("g", { class: "node " + nodeClass(n) + (n.change ? " chg-" + n.change : ""), tabindex: 0 }, gN);
+  el("rect", { class: "box", width: W, height: H, rx: 10 }, g);
+  const tl = title(n);
+  const t1 = el("text", { x: 12, y: 22 }, g); t1.textContent = tl.length > 30 ? tl.slice(0, 29) + "…" : tl;
+  const sub = n.branchRoot && n.id !== NO_ENTRY ? ROOT_KIND[n.rootKind] + " · " + n.cls : n.cls;
+  const t2 = el("text", { x: 12, y: 39, class: "t2" }, g); t2.textContent = sub.length > 30 ? sub.slice(0, 29) + "…" : sub;
+  const parts = [];
+  if (SCREEN(n) && n.inScope) {
+    parts.push(`${n.events.length} соб.`);
+    if (n.endpoints.length) parts.push(`${n.endpoints.length} сет. цеп.`);
+    if (n.toggles.length) parts.push(`${n.toggles.length} тогг.`);
+    if ((n.deeplinks || []).length) parts.push("диплинк");
+    const extraIn = new Set(E.filter(e => e.to === n.id && !e.tree && e.from !== n.id && e.type !== "back" && e.evidence !== "di" && byId[e.from]).map(e => e.from)).size;
+    if (extraIn) parts.push(`+${extraIn} вх.`);
+    if ((n.insights || []).some(i => i.level === "warn")) parts.push("⚠");
+    if (n.change) parts.push(n.change === "added" ? "новый" : "изменён");
+  } else if (n.startupContext) parts.push("путь к фиче");
+  else if (n.id === NO_ENTRY) parts.push(`экранов: ${descCount(n.id)}`);
+  if (parts.length) { const t3 = el("text", { x: 12, y: 56, class: "badge" }, g); t3.textContent = parts.join(" · "); }
+  const tt = el("title", {}, g); tt.textContent = tl + "\n" + n.cls;
+  let tog = null;
+  if (kids(n.id).length) {
+    tog = el("g", { class: "tg" }, g);
+    el("circle", { class: "tg-c", cx: W, cy: H / 2, r: 10 }, tog);
+    tog.label = el("text", { class: "tg-t", x: W, y: H / 2 + 3.5 }, tog);
+    tog.addEventListener("click", ev => { ev.stopPropagation(); toggle(n.id); });
+  }
+  g.addEventListener("click", ev => { ev.stopPropagation(); if (canExpand(n.id) && !expanded.has(n.id)) expanded.add(n.id); select(n.id); });
+  g.addEventListener("keydown", ev => { if (ev.key === "Enter") select(n.id); });
+  g.addEventListener("mouseenter", () => { hoverId = n.id; paint(); });
+  g.addEventListener("mouseleave", () => { hoverId = null; paint(); });
+  nodeEls[n.id] = { g, tog };
+});
+
+function toggle(id) { if (expanded.has(id)) expanded.delete(id); else expanded.add(id); pathSet = null; update(); }
+
+// Линии без стрелок: ветки дерева и остальные переходы — только если оба экрана видны.
+let lines = [];
+function buildLines() {
+  gE.textContent = "";
+  lines = [];
+  const seen = new Set();
+  N.forEach(n => {
+    if (!visibleSet.has(n.id) || !n.parent || !visibleSet.has(n.parent)) return;
+    const e = treeEdge[n.id] || { type: "forward", from: n.parent, to: n.id };
+    lines.push({ a: n.parent, b: n.id, kind: "tree", cls: EDGE_CLASS[e.type] || "forward", list: [e], key: n.parent + ">" + n.id });
+    seen.add(n.parent + ">" + n.id);
+  });
+  const extra = {};
+  E.forEach(e => {
+    if (e.tree || e.from === e.to || !visibleSet.has(e.from) || !byId[e.to]) return;
+    if (e.evidence === "di" && !showGuess) return;
+    const to = visibleSet.has(e.to) ? e.to : null;
+    if (!to || to === e.from) return;
+    const k = e.from + ">" + to;
+    if (seen.has(k)) return;
+    (extra[k] = extra[k] || { a: e.from, b: to, kind: "link", cls: (EDGE_CLASS[e.type] || "forward") + (e.evidence === "di" ? " guess" : " link"), list: [], key: k, real: [] }).list.push(e);
+  });
+  lines = lines.concat(Object.values(extra));
+  lines.forEach(l => {
+    const e = l.list[0];
+    l.g = el("g", { class: "edge " + l.cls + (e.change ? " chg-" + e.change : "") }, gE);
+    l.path = el("path", {}, l.g);
+    const lab = (l.kind === "tree" || l.list.some(e => e.startupPath)) ? (l.list.map(x => x.label || (x.cond ? "тоггл " + (x.cond.on ? "вкл." : "выкл.") : "")).filter(Boolean)[0] || "") : "";
+    if (lab) { l.text = el("text", { "text-anchor": "middle" }, l.g); l.text.textContent = lab.length > 34 ? lab.slice(0, 33) + "…" : lab; }
+    const tt = el("title", {}, l.g);
+    const ta = byId[l.a], tb = byId[l.b];
+    tt.textContent = `${title(ta)} — ${title(tb)}\n` + l.list.map(x => [TYPE[x.type] || x.type, x.label, x.via && "через " + x.via].filter(Boolean).join(", ")).join("\n");
+  });
+}
+function geom(l) {
+  const a = byId[l.a], b = byId[l.b];
+  const x1 = a.x + W, y1 = a.y + H / 2;
+  if (b.x > a.x + W / 2) {
+    const x2 = b.x, y2 = b.y + H / 2, dx = Math.max(40, (x2 - x1) * 0.5);
+    return { d: `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`, mx: (x1 + x2) / 2, my: (y1 + y2) / 2 };
+  }
+  const x2 = b.x + W, y2 = b.y + H / 2, off = 70 + Math.abs(y2 - y1) * 0.08;
+  return { d: `M${x1},${y1} C${x1 + off},${y1} ${x2 + off},${y2} ${x2},${y2}`, mx: Math.max(x1, x2) + off * 0.75, my: (y1 + y2) / 2 };
+}
+// Остальные пути к экранам (не ветки дерева) видны у выбранного экрана, у экрана под курсором и на подсвеченных путях.
+function lineShown(l, f) {
+  if (l.kind !== "link") return true;
+  return !!((f && (l.a === f || l.b === f)) || (pathSet && l.list.some(e => pathSet.edges.has(e.from + ">" + e.to))));
+}
+function draw() {
+  N.forEach(n => {
+    const it = nodeEls[n.id], vis = visibleSet.has(n.id);
+    it.g.style.display = vis ? "" : "none";
+    if (!vis) return;
+    it.g.setAttribute("transform", `translate(${n.x},${n.y})`);
+    if (it.tog) {
+      const can = canExpand(n.id);
+      it.tog.style.display = can ? "" : "none";
+      it.tog.label.textContent = expanded.has(n.id) ? "−" : String(kids(n.id).length);
+    }
+  });
+  lines.forEach(l => { const g = geom(l); l.path.setAttribute("d", g.d); if (l.text) { l.text.setAttribute("x", g.mx); l.text.setAttribute("y", g.my - 4); } });
+}
+// Плавное раскрытие: новые экраны выезжают из родителя.
+let anim = null;
+function update(opts = {}) {
+  const was = new Set(visibleSet);
+  layout();
+  N.forEach(n => {
+    if (!visibleSet.has(n.id)) return;
+    if (!was.has(n.id)) { const p = byId[visibleAncestorOf(n)] || n; n.x = p.x === undefined ? n.tx : p.x; n.y = p.y === undefined ? n.ty : p.y; }
+    n.fx = n.x; n.fy = n.y;
+  });
+  buildLines(); paint();
+  if (anim) cancelAnimationFrame(anim);
+  const t0 = performance.now(), dur = opts.instant ? 0 : 220;
+  const step = now => {
+    const k = dur ? Math.min(1, (now - t0) / dur) : 1, s = 1 - Math.pow(1 - k, 3);
+    N.forEach(n => { if (visibleSet.has(n.id)) { n.x = n.fx + (n.tx - n.fx) * s; n.y = n.fy + (n.ty - n.fy) * s; } });
+    draw();
+    anim = k < 1 ? requestAnimationFrame(step) : null;
+    if (!anim && opts.after) opts.after();
+  };
+  if (dur) anim = requestAnimationFrame(step); else step(t0);
+}
+function visibleAncestorOf(n) { let p = byId[n.parent]; while (p && !visibleSet.has(p.id)) p = byId[p.parent]; return p ? p.id : n.id; }
+
+const HAY = Object.fromEntries(N.map(n => [n.id,
+  [n.title, n.cls, n.desc || "", ...(n.events || []).map(e => e.name), ...(n.toggles || []), ...(n.endpoints || []).map(e => e.endpoint),
+   ...(n.vms || []).map(v => v.cls), ...(n.parts || []).map(p => p.title + " " + p.cls), ...(n.deeplinks || []).map(d => d.uri)].join(" ").toLowerCase()]));
+function matches(n, q) { return !!q && n.id !== NO_ENTRY && HAY[n.id].includes(q); }
+function focusId() { return hoverId || selected; }
+function paint() {
+  const f = focusId();
+  N.forEach(n => {
+    const g = nodeEls[n.id].g;
+    g.classList.toggle("selected", n.id === selected);
+    g.classList.toggle("match", matches(n, query));
+    g.classList.toggle("related", !!(related && related.has(n.id)));
+    g.classList.toggle("dim", !!((query && !matches(n, query)) || (pathSet && !pathSet.nodes.has(n.id))));
+  });
+  lines.forEach(l => {
+    const hl = pathSet ? pathSet.edges.has(l.key) || l.list.some(e => pathSet.edges.has(e.from + ">" + e.to)) : (f && (l.a === f || l.b === f || l.list.some(e => e.to === f)));
+    l.g.style.display = lineShown(l, f) ? "" : "none";
+    l.g.classList.toggle("hl", !!hl);
+    l.g.classList.toggle("dim", !!((query || pathSet || f) && !hl));
+  });
+  svg.classList.toggle("quiet", lines.length > 60);
+}
+function reveal(id) {
+  ancestors(id).forEach(a => expanded.add(a));
+}
+
+// ---------- Все пути от точек входа до экрана ----------
+function usable(e) { return e.from !== e.to && byId[e.from] && byId[e.to] && e.type !== "back" && (showGuess || e.evidence !== "di"); }
+function pathsTo(target, limit = 12) {
+  const out = {}, inc = {};
+  E.forEach(e => { if (!usable(e)) return; (out[e.from] = out[e.from] || new Set()).add(e.to); (inc[e.to] = inc[e.to] || new Set()).add(e.from); });
+  const back = new Set([target]), q = [target];
+  while (q.length) { const c = q.shift(); (inc[c] || []).forEach(x => { if (!back.has(x)) { back.add(x); q.push(x); } }); }
+  const starts = N.filter(n => back.has(n.id) && ((n.branchRoot && n.id !== NO_ENTRY) || n.parent === NO_ENTRY)).map(n => n.id);
+  const fwd = new Set(starts), q2 = [...starts];
+  while (q2.length) { const c = q2.shift(); (out[c] || []).forEach(t => { if (back.has(t) && !fwd.has(t)) { fwd.add(t); q2.push(t); } }); }
+  if (!fwd.has(target)) return null;
+  const union = { nodes: fwd, edges: new Set() };
+  fwd.forEach(a => (out[a] || []).forEach(b => { if (fwd.has(b)) union.edges.add(a + ">" + b); }));
+  const paths = [], queue = starts.map(x => [x]);
+  let steps = 0, truncated = false;
+  while (queue.length) {
+    if (++steps > 50000) { truncated = true; break; }
+    const p = queue.shift(), last = p[p.length - 1];
+    if (last === target) { paths.push(p); if (paths.length >= limit) { truncated = queue.length > 0; break; } continue; }
+    if (p.length > 20) continue;
+    (out[last] || []).forEach(t => { if (fwd.has(t) && !p.includes(t)) queue.push(p.concat(t)); });
+  }
+  return { union, paths, truncated };
+}
+function pathSetOf(path) {
+  const edges = new Set();
+  for (let i = 0; i + 1 < path.length; i++) edges.add(path[i] + ">" + path[i + 1]);
+  return { nodes: new Set(path), edges };
+}
+function showPaths(id) {
+  const box = document.getElementById("paths"), res = pathsTo(id);
+  if (!res) { box.innerHTML = `<p class="note">Путь от точки входа не найден.</p>`; pathSet = null; paint(); return; }
+  const apply = ps => { pathSet = ps; ps.nodes.forEach(x => ancestors(x).forEach(a => expanded.add(a))); update({ after: paint }); };
+  apply(res.union);
+  const items = res.paths.map((p, i) => {
+    const text = p.length === 1 ? `Это сама точка входа` : p.map(x => esc(title(byId[x]))).join(" → ");
+    return `<li><a data-path="${i}">${text}</a>${p.length > 1 ? ` <span class="note">· переходов: ${p.length - 1}</span>` : ""}</li>`;
+  }).join("");
+  box.innerHTML = `<p class="note">Ветки с этими путями раскрыты и подсвечены: экранов на путях ${res.union.nodes.size}. Ниже — кратчайшие пути по отдельности.</p>`
+    + `<p><a data-path="all" class="active">Все пути сразу</a></p><ol>${items}</ol>`
+    + (res.truncated ? `<p class="note">Показаны ${res.paths.length} кратчайших путей, есть и другие.</p>` : "");
+  box.onclick = ev => {
+    const a = ev.target.closest("[data-path]"); if (!a) return;
+    box.querySelectorAll("[data-path]").forEach(x => x.classList.toggle("active", x === a));
+    apply(a.dataset.path === "all" ? res.union : pathSetOf(res.paths[+a.dataset.path]));
+  };
+}
+
+// ---------- Панель экрана ----------
+function prov(by) { return by === "llm" ? `<span class="prov llm">модель</span>` : ""; }
+function linkList(list, dir, n) {
+  if (!list.length) return `<p class="note">нет</p>`;
+  return "<ul>" + list.map(e => {
+    const other = byId[dir === "in" ? e.from : (e.toScreen || e.to)] || byId[e.to];
+    const back = (e.backTo || []).map(t => byId[t] ? title(byId[t]) : (BACK_TEXT[t] || t)).join(", ");
+    const extra = [e.popTo === "stackRoot" ? "с очисткой до корня текущего стека" : (TYPE[e.type] || e.type), e.label, e.cond ? (e.cond.toggles.join(", ") + (e.cond.on ? " вкл." : " выкл.")) : "", e.via && !(e.chain && e.chain.length) ? "через " + e.via : "",
+      e.fromHost ? "из оболочки нижнего меню " + e.fromHost : "", back ? "«Назад» потом: " + back : ""]
+      .filter(Boolean).map(esc).join(" · ");
+    const sites = (e.sites || []).slice(0, 3).map(s => `<div class="site">${esc(s)}</div>`).join("")
+      + (e.chain && e.chain.length ? `<div class="evid">цепочка вызовов: ${esc(e.chain.join(" → "))}</div>`
+        : (e.evidence && e.evidence !== "direct" && EVIDENCE[e.evidence] ? `<div class="evid">${esc(EVIDENCE[e.evidence])}</div>` : ""));
+    const p = e.provenance === "llm" || e.labelBy === "llm" ? prov("llm") : "";
+    const tag = other.branch !== n.branch ? `<span class="roottag">ветка «${esc(branchTitle(other.branch))}»</span>` : "";
+    return `<li><a data-go="${esc(other.id)}">${esc(title(other))}</a>${tag} <span class="note">· ${extra}</span>${p}${sites}</li>`;
+  }).join("") + "</ul>";
+}
+function crumbs(n) {
+  const chain = ancestors(n.id).reverse();
+  if (!chain.length) return "";
+  return `<div class="crumbs">${chain.map(a => `<a data-go="${esc(a)}">${esc(title(byId[a]))}</a>`).join(" → ")} → ${esc(title(n))}</div>`;
+}
+function select(id, ctx) {
+  if (!byId[id]) return;
+  selected = id; pathSet = null; related = null;
+  const n = byId[id], q = query;
+  reveal(id);
+  update();
+  if (id === NO_ENTRY) { noEntryPanel(); return; }
+  const from = ctx && ctx.from && byId[ctx.from];
+  const shared = new Set(from ? from.events.map(e => e.name).filter(x => n.events.some(e => e.name === x)) : []);
+  if (from) related = new Set([from.id]);
+  const inc = E.filter(e => e.to === id || e.toScreen === id), out = E.filter(e => e.from === id);
+  let h = `<h2>${esc(title(n))}${prov(n.titleBy)}</h2><div class="cls">${esc(n.cls)}${(n.vms || []).length ? " · " + n.vms.map(v => esc(v.cls)).join(", ") : ""}</div>`;
+  if (n.file) h += `<div class="site">${esc(n.file)}:${n.line}</div>`;
+  h += crumbs(n);
+  if (n.branchRoot) h += `<div class="insight info">Корень ветки: ${esc(ROOT_KIND[n.rootKind])}. Экранов в ветке: ${N.filter(x => x.branch === n.id).length}.</div>`;
+  if (n.desc) h += `<p>${esc(n.desc)}${prov("llm")}</p>`;
+  if (n.startupContext) h += `<p class="note">Экран на пути от запуска приложения к исследуемой фиче. Не входит в статистику фичи.</p>`;
+  else if (!n.inScope) h += `<p class="note">Экран другой фичи (${esc(n.feature)}). Подробности — в её карте.${n.branch ? "" : " На этой карте его нет: с него приходят в экраны этой фичи."}</p>`;
+  if (from) h += `<div class="insight">Вы перешли с экрана «${esc(title(from))}». Общие события (${shared.size}) подсвечены ниже, экран «${esc(title(from))}» отмечен на карте пунктиром. <a data-go="${esc(from.id)}" class="golink">← вернуться</a></div>`;
+  if (n.change) h += `<div class="insight chg">${n.change === "added" ? "Новый с прошлой сборки" : "Изменился с прошлой сборки: " + esc((n.changeNotes || []).join("; "))}</div>`;
+  (n.insights || []).forEach(i => {
+    if (from && i.go === from.id) return;
+    if (i.go && i.events) {
+      const other = byId[i.go], list = i.events.slice(0, 8);
+      h += `<div class="insight warn">${esc(i.text)}<div class="chips">${list.map(x => `<span class="chip ev">${esc(x)}</span>`).join("")}`
+        + `${i.events.length > list.length ? ` <span class="note">и ещё ${i.events.length - list.length}</span>` : ""}</div>`
+        + `<a data-go="${esc(i.go)}" data-from="${esc(n.id)}" class="golink">Открыть экран «${esc(other ? title(other) : i.go)}» и сравнить →</a></div>`;
+    } else {
+      h += `<div class="insight ${i.level === "warn" ? "warn" : "info"}">${esc(i.text)}${i.go ? ` <a data-go="${esc(i.go)}" class="golink">открыть экран</a>` : ""}</div>`;
+    }
+  });
+  if (!n.branchRoot) h += `<p><button type="button" id="pathBtn">Все пути от точек входа</button></p><div class="paths" id="paths"></div>`;
+  const dls = n.deeplinks || [];
+  if (dls.length) h += `<h3>Диплинки (${dls.length})</h3>` + dls.map(d => `<div class="dl"><div class="uri">${esc(d.uri)}</div>${d.file ? `<div class="site">${esc(d.file)}:${d.line}</div>` : ""}</div>`).join("")
+    + `<p class="note">Открывают этот экран снаружи приложения. На карте не рисуются.</p>`;
+  const eps = n.entryPoints || [];
+  if (eps.length) h += `<h3>Точки входа (${eps.length})</h3><div class="links"><ul>${eps.map(ep => `<li>${esc(ENTRY_TEXT[ep.kind] || ep.title)} <span class="note">· ${esc(ep.cls)}${ep.cond ? " · " + esc(ep.cond.toggles.join(", ") + (ep.cond.on ? " вкл." : " выкл.")) : ""}</span>${ep.file ? `<div class="site">${esc(ep.file)}:${ep.line}</div>` : ""}</li>`).join("")}</ul></div>`;
+  if ((n.parts || []).length) {
+    h += `<h3>Внутри экрана (${n.parts.length})</h3><p class="note">Не отдельные экраны, а части или состояния этого экрана: на карте они не рисуются.</p>`
+      + `<ul class="parts">${n.parts.map(p => `<li>${esc(p.title)} <span class="note">· ${esc(p.reason)}${p.openedBy && p.openedBy.length ? " · " + esc(p.openedBy.join(", ")) : ""}</span>`
+      + `${p.desc ? `<div class="note">${esc(p.desc)}</div>` : ""}<div class="site">${esc(p.cls)} · ${esc(p.file)}:${p.line}</div></li>`).join("")}</ul>`;
+  }
+  if (SCREEN(n) && n.inScope && n.back) {
+    h += `<h3>Кнопка «Назад»</h3><div class="links"><ul>${n.back.map(t => byId[t]
+      ? `<li><a data-go="${esc(t)}">${esc(title(byId[t]))}</a></li>` : `<li class="note">${esc(BACK_TEXT[t] || t)}</li>`).join("")}</ul></div>`;
+  }
+  h += `<h3>Откуда приходят</h3><div class="links">${linkList(inc, "in", n)}</div>`;
+  h += `<h3>Куда ведёт</h3><div class="links">${linkList(out, "out", n)}</div>`;
+  if (SCREEN(n) && n.inScope) {
+    h += `<h3>События аналитики (${n.events.length})</h3>`;
+    h += n.events.length
+      ? `<div class="chips">${n.events.map(e => `<span class="chip ev${(q && e.name.toLowerCase().includes(q)) || shared.has(e.name) ? " match" : ""}" title="${esc((e.part ? "из части экрана «" + e.part + "»\n" : "") + e.via + "\n" + e.file + ":" + e.line)}">${esc(e.name)}</span>`).join("")}</div>`
+      : `<p class="note">не найдены</p>`;
+    const phase = {init:"Инициализация / повторная загрузка",action:"Действие пользователя",background:"Фоновое выполнение",before:"До открытия"};
+    const requestCard = r => `<div class="req"><div class="ep">${esc(r.endpoint)}</div><div class="when">${esc(phase[r.phase] || "")} · ${esc(r.condition || "")}</div><div class="site">${esc(r.chain || "")}</div>${r.origin ? `<div class="note">Источник: ${esc(r.origin)}</div>` : ""}${(r.sources || []).map(x => `<div class="site">${esc(x)}</div>`).join("")}</div>`;
+    if (n.endpoints.length) h += `<h3>Сетевые вызовы (${n.endpoints.length})</h3><p class="note">Подтверждённые кодом цепочки; фактический запрос зависит от условий.</p>` + n.endpoints.map(requestCard).join("");
+    const cached = (n.requestData || []).filter(r => r.status === "cached" || r.status === "earlier");
+    if (cached.length) h += `<h3>Использование ранее полученных данных</h3>` + cached.map(requestCard).join("");
+    h += `<h3>Тогглы</h3>` + (n.toggles.length ? `<div class="chips">${n.toggles.map(t => `<span class="chip tg${q && t.toLowerCase().includes(q) ? " match" : ""}">${esc(t)}</span>`).join("")}</div>` : `<p class="note">нет</p>`);
+  }
+  panel.innerHTML = h; panel.scrollTop = 0;
+  history.replaceState(null, "", "#screen=" + encodeURIComponent(id));
+  const pb = document.getElementById("pathBtn");
+  if (pb) pb.addEventListener("click", () => showPaths(id));
+  setTimeout(() => from ? focusOn([from.id, id]) : panTo(id), 240);
+}
+function noEntryPanel() {
+  const list = kids(NO_ENTRY);
+  let h = `<h2>Вход не найден</h2><p class="note">Экраны, для которых в коде не нашлось, откуда они открываются. Скорее всего, их открывают из другой фичи или через нестандартную навигацию (хост, роутер, список экранов). Ниже — экраны, с которых начинаются их цепочки.</p>`;
+  h += `<div class="links"><ul>${list.map(x => `<li><a data-go="${esc(x)}">${esc(title(byId[x]))}</a> <span class="note">· ${esc(byId[x].cls)}</span></li>`).join("")}</ul></div>`;
+  panel.innerHTML = h;
+  history.replaceState(null, "", "#screen=" + NO_ENTRY);
+}
+
+function intro() {
+  const st = META.stats || {};
+  const warn = N.filter(n => (n.insights || []).some(i => i.level === "warn"));
+  let h = `<h2>${esc(META.name)}</h2><p>${st.screens} экранов · ${st.edges} переходов · ${st.events} уникальных событий · ${st.toggles} тогглов · ${st.deeplinks || 0} диплинков</p>`;
+  h += `<p class="note">При наличии стартовых маршрутов путь до фичи раскрыт сразу; остальные ветки свёрнуты. Корень каждой ветки — точка входа. Нажмите на корень или экран — раскроются экраны, в которые с него можно уйти, а справа откроется панель: переходы, диплинки, события аналитики, запросы и тогглы. Кружок справа у экрана сворачивает и раскрывает ветку. Поиск раскрывает ветки с найденными экранами. Ссылку на открытый экран можно скопировать из адресной строки.</p>`;
+  if (META.startup) {
+    h += `<h3>Открытие приложения</h3><p class="note">Сначала — способы запуска и первые пользовательские экраны. Стартовые пути проверены по исходникам; фактический порядок кадров не измерялся.</p><ul class="links">` +
+      META.startup.roots.map(r => `<li><a data-go="${esc(r.id)}">${esc(title(byId[r.id]))}</a> · ${esc(r.condition)}</li>`).join("") + `</ul>`;
+    h += `<details><summary>Способы открытия (${META.startup.ways.length})</summary>` +
+      META.startup.ways.map(w => `<p><b>${esc(w.title)}</b> · ${esc(w.condition)}<br><span class="note">${esc(w.first)}</span>${w.sources.map(x => `<div class="site">${esc(x)}</div>`).join("")}</p>`).join("") + `</details>`;
+  }
+  h += `<h3>Точки входа (${ROOT_LIST.length})</h3><p class="note">Корни веток: экраны старта приложения, затем экраны, которые открываются из других фич или только по диплинку. </p>`;
+  h += `<div class="links"><ul>${ROOT_LIST.map(r => `<li><a data-go="${esc(r.id)}">${esc(r.id === NO_ENTRY ? "Вход не найден" : r.title)}</a> <span class="note">· ${esc(ROOT_KIND[r.kind])} · экранов ${r.id === NO_ENTRY ? descCount(r.id) : N.filter(n => n.branch === r.id).length}</span></li>`).join("")}</ul></div>`;
+  if (st.folded) h += `<p class="note">Частей экранов свёрнуто в свои экраны: ${st.folded} (шторки, фильтры, состояния). Они перечислены в панели экрана в разделе «Внутри экрана».</p>`;
+  if (warn.length) h += `<h3>Экраны с общими событиями (${warn.length})</h3><p class="note">У этих экранов есть одинаковые события аналитики: по ним нельзя понять, на каком экране был пользователь. Откройте экран, чтобы увидеть, с каким экраном и какими событиями он совпадает.</p><div class="links"><ul>${warn.map(n => `<li><a data-go="${esc(n.id)}">${esc(title(n))}</a></li>`).join("")}</ul></div>`;
+  const d = META.diff;
+  if (d) {
+    const add = N.filter(n => n.change === "added" && SCREEN(n)), chg = N.filter(n => n.change === "changed");
+    const li = n => `<li><a data-go="${esc(n.id)}">${esc(title(n))}</a>${n.changeNotes ? ` <span class="note">· ${esc(n.changeNotes.join("; "))}</span>` : ""}</li>`;
+    h += `<h3>Изменения с прошлой сборки</h3><p class="note">${esc(baseText(d.base))}</p>`;
+    if (!add.length && !chg.length && !d.nodesRemoved.length && !d.edgesAdded.length && !d.edgesRemoved.length) h += `<p class="note">изменений нет</p>`;
+    if (add.length) h += `<p>Новые (${add.length})</p><div class="links"><ul>${add.map(li).join("")}</ul></div>`;
+    if (chg.length) h += `<p>Изменённые (${chg.length})</p><div class="links"><ul>${chg.map(li).join("")}</ul></div>`;
+    if (d.nodesRemoved.length) h += `<p>Удалённые (${d.nodesRemoved.length})</p><div class="links"><ul>${d.nodesRemoved.map(r => `<li>${esc(r.title)}</li>`).join("")}</ul></div>`;
+    if (d.edgesRemoved.length) h += `<p>Удалённые переходы (${d.edgesRemoved.length})</p><div class="links"><ul>${d.edgesRemoved.map(r => `<li>${esc(r.fromTitle)} → ${esc(r.toTitle)}</li>`).join("")}</ul></div>`;
+  }
+  const q = META.quality;
+  if (q) {
+    const conf = q.edges ? Math.round(100 * q.confirmed / q.edges) : 100;
+    h += `<h3>Надёжность графа</h3><p>Подтверждено ${q.confirmed} из ${q.edges} переходов (${conf}%).</p><p class="note">`
+      + [["direct", "в коде экрана или его ViewModel"], ["chain", "по цепочке вызовов (роутер, API фичи, блок на чужом экране)"], ["declared", "в навигационном графе, маршрутах или манифесте"], ["llm", "источник указала модель"], ["unknown", "без отметки (факты собраны старой версией scan.py)"]]
+        .filter(([k]) => q.byEvidence[k]).map(([k, t]) => `${t}: ${q.byEvidence[k]}`).join(" · ") + `</p>`;
+  }
+  panel.innerHTML = h;
+}
+
+// ---------- Масштаб и сдвиг ----------
+let view = { x: 0, y: 0, k: 1 };
+function applyView() { vp.setAttribute("transform", `translate(${view.x},${view.y}) scale(${view.k})`); }
+function panTo(id) {
+  const n = byId[id], r = svg.getBoundingClientRect();
+  if (!n || !r.width || !visibleSet.has(id)) return;
+  const ch = (expanded.has(id) && canExpand(id) ? kids(id).map(x => byId[x]) : []).concat(byId[n.parent] && visibleSet.has(n.parent) ? [byId[n.parent]] : []);
+  const ys = [n.ty].concat(ch.map(c => c.ty)), xs = [n.tx].concat(ch.map(c => c.tx));
+  const minX = Math.min(...xs), maxX = Math.max(...xs) + W, minY = Math.min(...ys), maxY = Math.max(...ys) + H;
+  const inside = (x, y) => x * view.k + view.x >= 0 && y * view.k + view.y >= 0 && x * view.k + view.x <= r.width && y * view.k + view.y <= r.height;
+  if (inside(minX, minY) && inside(maxX, maxY)) return;
+  if ((maxX - minX) * view.k > r.width || (maxY - minY) * view.k > r.height) {
+    view.k = Math.max(0.25, Math.min(view.k, r.width / (maxX - minX + 80), r.height / (maxY - minY + 80)));
+  }
+  view.x = r.width / 2 - (minX + maxX) / 2 * view.k; view.y = r.height / 2 - (minY + maxY) / 2 * view.k; applyView();
+}
+function focusOn(ids) {
+  const ns = ids.filter(x => visibleSet.has(x)).map(x => byId[x]).filter(Boolean), r = svg.getBoundingClientRect();
+  if (!ns.length || !r.width) return;
+  const minX = Math.min(...ns.map(n => n.tx)) - 60, maxX = Math.max(...ns.map(n => n.tx)) + W + 60;
+  const minY = Math.min(...ns.map(n => n.ty)) - 60, maxY = Math.max(...ns.map(n => n.ty)) + H + 60;
+  const k = Math.max(0.25, Math.min(1, r.width / (maxX - minX), r.height / (maxY - minY)));
+  view = { k, x: r.width / 2 - (minX + maxX) / 2 * k, y: r.height / 2 - (minY + maxY) / 2 * k };
+  applyView();
+}
+function fit() {
+  const vis = N.filter(n => visibleSet.has(n.id)); if (!vis.length) return;
+  const xs = vis.map(n => n.tx), ys = vis.map(n => n.ty);
+  const minX = Math.min(...xs) - 10, minY = Math.min(...ys) - 10, maxX = Math.max(...xs) + W + 24, maxY = Math.max(...ys) + H + 10;
+  const r = svg.getBoundingClientRect();
+  const k = Math.max(0.25, Math.min(r.width / (maxX - minX), r.height / (maxY - minY), 1.4));
+  view = { k, x: (r.width - (maxX - minX) * k) / 2 - minX * k, y: (r.height - (maxY - minY) * k) / 2 - minY * k };
+  applyView();
+}
+svg.addEventListener("wheel", ev => {
+  ev.preventDefault();
+  const r = svg.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
+  const k = Math.min(3, Math.max(0.25, view.k * Math.exp(-ev.deltaY * 0.0015)));
+  view.x = mx - (mx - view.x) * (k / view.k); view.y = my - (my - view.y) * (k / view.k); view.k = k; applyView();
+}, { passive: false });
+let drag = null;
+svg.addEventListener("pointerdown", ev => { if (ev.target.closest(".node")) return; drag = { x: ev.clientX, y: ev.clientY, vx: view.x, vy: view.y, moved: false }; svg.classList.add("dragging"); svg.setPointerCapture(ev.pointerId); });
+svg.addEventListener("pointermove", ev => { if (!drag) return; const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true; view.x = drag.vx + dx; view.y = drag.vy + dy; applyView(); });
+svg.addEventListener("pointerup", () => { if (drag && !drag.moved) { selected = null; pathSet = null; related = null; intro(); paint(); history.replaceState(null, "", location.pathname); } drag = null; svg.classList.remove("dragging"); });
+
+document.getElementById("q").addEventListener("input", ev => {
+  query = ev.target.value.trim().toLowerCase(); pathSet = null;
+  if (query) N.forEach(n => { if (matches(n, query)) ancestors(n.id).forEach(a => expanded.add(a)); });
+  const hits = query ? N.filter(n => matches(n, query)).map(n => n.id) : [];
+  if (selected && selected !== NO_ENTRY) select(selected); else update({ after: () => { if (hits.length) focusOn(hits.slice(0, 40)); } });
+});
+document.getElementById("startupHome").hidden = !META.startup;
+document.getElementById("startupHome").addEventListener("click", () => {
+  selected = null; pathSet = null; related = null; hoverId = null;
+  expanded = new Set(N.filter(n => n.startupContext || n.startupRoot).map(n => n.id));
+  history.replaceState(null, "", location.pathname + location.search);
+  intro(); update({ after: fit });
+});
+document.getElementById("expandAll").addEventListener("click", () => { N.forEach(n => { if (canExpand(n.id)) expanded.add(n.id); }); update({ after: fit }); });
+document.getElementById("collapseAll").addEventListener("click", () => { expanded.clear(); N.filter(n => n.startupContext || n.startupRoot).forEach(n => expanded.add(n.id)); pathSet = null; update({ after: fit }); });
+document.getElementById("fit").addEventListener("click", fit);
+panel.addEventListener("click", ev => { const a = ev.target.closest("[data-go]"); if (a) select(a.dataset.go, a.dataset.from ? { from: a.dataset.from } : null); });
+window.addEventListener("resize", fit);
+intro(); update({ instant: true }); fit();
+const start = decodeURIComponent(location.hash.replace(/^#screen=/, ""));
+if (start && byId[start]) select(start);
+</script>
+</body>
+</html>

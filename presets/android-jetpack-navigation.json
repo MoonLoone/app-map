@@ -1,0 +1,35 @@
+{
+  "id": "android-jetpack-navigation",
+  "title": "Android: Jetpack Navigation Compose (NavHost, composable(\"route\"), navController.navigate)",
+  "extends": [
+    "android-base"
+  ],
+  "detect": {
+    "code_markers": [
+      "NavHost(",
+      "composable(",
+      "composable<",
+      "navController.navigate"
+    ]
+  },
+  "routes": {
+    "enabled": true,
+    "register": {
+      "composable": "screen",
+      "dialog": "dialog",
+      "bottomSheet": "dialog"
+    },
+    "graph": [
+      "navigation"
+    ],
+    "navigate": [
+      "navigate"
+    ],
+    "clear_markers": [
+      "popUpTo"
+    ],
+    "host": [
+      "NavHost"
+    ]
+  }
+}

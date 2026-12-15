@@ -1,0 +1,86 @@
+{
+  "id": "android-fragments",
+  "title": "Android: Activity и Fragment (nav graph XML, FragmentTransaction, startActivity)",
+  "extends": [
+    "android-base"
+  ],
+  "detect": {
+    "code_markers": [
+      "Fragment()",
+      ": Fragment(",
+      "extends Fragment",
+      "beginTransaction",
+      "startActivity"
+    ]
+  },
+  "screens": {
+    "base_classes": {
+      "Fragment": "screen",
+      "AppCompatActivity": "screen",
+      "ComponentActivity": "screen",
+      "FragmentActivity": "screen",
+      "Activity": "screen",
+      "DialogFragment": "dialog",
+      "BottomSheetDialogFragment": "dialog",
+      "AppCompatDialogFragment": "dialog"
+    }
+  },
+  "nav_graph_xml": true,
+  "navigation": {
+    "after_window": 160,
+    "require_marker": true,
+    "markers": [
+      [
+        "replace",
+        "forward"
+      ],
+      [
+        "add",
+        "forward"
+      ],
+      [
+        "show",
+        "dialog"
+      ],
+      [
+        "startActivity\\w*",
+        "forward"
+      ],
+      [
+        "launch",
+        "forward"
+      ],
+      [
+        "navigate",
+        "forward"
+      ],
+      [
+        "commit\\w*",
+        "forward"
+      ],
+      [
+        "FLAG_ACTIVITY_CLEAR_TASK|finishAffinity",
+        "clear"
+      ]
+    ],
+    "class_ref_patterns": [
+      [
+        "\\bIntent\\s*\\([^)]*?\\b({SCREEN})::class",
+        "forward"
+      ],
+      [
+        "\\bnew\\s+Intent\\s*\\([^)]*?\\b({SCREEN})\\.class",
+        "forward"
+      ],
+      [
+        "\\bstartActivity\\w*\\s*<\\s*({SCREEN})\\s*>",
+        "forward"
+      ]
+    ]
+  },
+  "entries": {
+    "app_class_suffixes": [
+      "Application"
+    ]
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "id": "ios-uikit",
+  "title": "iOS: UIKit (UIViewController, pushViewController, present, координаторы)",
+  "extends": [
+    "ios-base"
+  ],
+  "detect": {
+    "code_markers": [
+      "import UIKit",
+      "UIViewController",
+      "pushViewController",
+      "present("
+    ]
+  },
+  "screens": {
+    "base_classes": {
+      "UIViewController": "screen",
+      "UITableViewController": "screen",
+      "UICollectionViewController": "screen",
+      "UIPageViewController": "screen",
+      "UIAlertController": "dialog"
+    },
+    "exclude_base_classes": [
+      "UINavigationController",
+      "UITabBarController",
+      "UISplitViewController"
+    ]
+  },
+  "navigation": {
+    "mode": "window",
+    "after_window": 240,
+    "markers": [
+      [
+        "pushViewController",
+        "forward"
+      ],
+      [
+        "\\bshow",
+        "forward"
+      ],
+      [
+        "present",
+        "dialog"
+      ],
+      [
+        "setViewControllers|viewControllers\\s*=",
+        "tab"
+      ],
+      [
+        "rootViewController",
+        "provide"
+      ],
+      [
+        "addChild|add\\s*\\(\\s*child",
+        "none"
+      ]
+    ],
+    "class_ref_patterns": [
+      [
+        "\\bas[!?]\\s*({SCREEN})\\b",
+        "forward"
+      ]
+    ]
+  },
+  "entries": {
+    "app_class_suffixes": [
+      "Coordinator",
+      "Router",
+      "Flow",
+      "Wireframe"
+    ]
+  }
+}

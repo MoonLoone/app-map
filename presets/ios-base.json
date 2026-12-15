@@ -1,0 +1,106 @@
+{
+  "id": "ios-base",
+  "title": "iOS: общие правила (не используется напрямую)",
+  "abstract": true,
+  "platform": "ios",
+  "languages": [
+    "swift"
+  ],
+  "detect": {
+    "files": [
+      "Package.swift",
+      "*.xcodeproj",
+      "*/*.xcodeproj",
+      "Podfile",
+      "*.xcworkspace"
+    ]
+  },
+  "sources": {
+    "skip_dirs": [
+      "SourcePackages",
+      "Generated",
+      "R.generated"
+    ],
+    "skip_parts": []
+  },
+  "version": [
+    {
+      "file": "*.xcodeproj/project.pbxproj",
+      "regex": "MARKETING_VERSION = ([\\w.]+);"
+    },
+    {
+      "file": "*/*.xcodeproj/project.pbxproj",
+      "regex": "MARKETING_VERSION = ([\\w.]+);"
+    }
+  ],
+  "modules": {
+    "feature_depth": 2
+  },
+  "screens": {
+    "base_classes": {},
+    "exclude_base_classes": [],
+    "exclude_name_regex": "^(?:Base|Abstract)[A-Z]|_?Previews?$"
+  },
+  "viewmodel": {
+    "patterns": [
+      "@(?:StateObject|ObservedObject|EnvironmentObject|State|Bindable)\\s+(?:(?:private|public|internal|fileprivate)\\s+)?var\\s+\\w+\\s*:\\s*(\\w+(?:ViewModel|Model|Store|Presenter|Interactor))\\b",
+      "@(?:StateObject|ObservedObject|State|Bindable)\\s+(?:(?:private|public|internal|fileprivate)\\s+)?var\\s+\\w+\\s*=\\s*(\\w+(?:ViewModel|Model|Store|Presenter|Interactor))\\s*\\(",
+      "\\b(?:let|var)\\s+(?:viewModel|presenter|interactor|store)\\s*:\\s*(\\w+)"
+    ]
+  },
+  "navigation": {
+    "mode": "window",
+    "markers": [],
+    "after_window": 0,
+    "require_marker": true,
+    "class_ref_patterns": [],
+    "default_type": "forward"
+  },
+  "routes": {
+    "enabled": false
+  },
+  "nav_graph_xml": false,
+  "entries": {
+    "app_modules": [],
+    "app_class_suffixes": [
+      "AppDelegate",
+      "SceneDelegate"
+    ],
+    "app_conforms": [
+      "App",
+      "UIApplicationDelegate",
+      "UIWindowSceneDelegate"
+    ],
+    "deeplink_class_regex": "Deep[lL]ink|URLHandler|LinkHandler",
+    "deeplink_parents": [],
+    "feature_api": null
+  },
+  "owners": {
+    "via_construction": true
+  },
+  "analytics": {
+    "send_regex": [
+      "\\b(?:send|track|report|log)\\w*\\s*\\(\\s*(?:(?:name|event|eventName|tag|metric)\\s*[=:]\\s*)?(\"(?:[^\"\\\\]|\\\\.)+\"|[A-Z][A-Z0-9_]{2,}|[A-Z]\\w*\\.[A-Za-z]\\w*(?:\\.[A-Za-z]\\w*)?|\\.[a-z]\\w*)"
+    ],
+    "name_arg_regex": [
+      "\\b(?:name|eventName|event)\\s*:\\s*(\\\"(?:[^\\\"\\\\]|\\\\.)+\\\"|\\.[a-z]\\w*)"
+    ],
+    "catalog_kotlin_objects": false,
+    "catalog_enums": true
+  },
+  "toggles": {
+    "delegate": null,
+    "call_regex": [
+      "\\b\\w*(?:[Tt]oggle|[Ff]eature|[Ff]lag|[Rr]emoteConfig)\\w*\\s*\\.\\s*(?:is\\w*Enabled|isOn|bool|configValue|isActive)\\s*\\(\\s*(?:\\w+\\s*:\\s*)?([^()]{1,80}?)\\s*\\)"
+    ]
+  },
+  "network": {
+    "endpoint_regex": [
+      "\\bcase\\s+\\.\\w+[^:\\n]*:\\s*return\\s+(?P<ep>\\\"/[^\\\"]*\\\")",
+      "\\b(?:AF|Alamofire|session)\\s*\\.\\s*request\\s*\\(\\s*(?P<ep>\\\"[^\\\"]+\\\")",
+      "\\bURL\\s*\\(\\s*string\\s*:\\s*(?P<ep>\\\"[^\\\"]*/[^\\\"]*\\\")",
+      "\\b(?:path|endpoint)\\s*(?::\\s*String\\s*)?=\\s*(?P<ep>\\\"/[^\\\"]*\\\")"
+    ],
+    "request_types_regex": null
+  }
+}

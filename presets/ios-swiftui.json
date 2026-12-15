@@ -1,0 +1,65 @@
+{
+  "id": "ios-swiftui",
+  "title": "iOS: SwiftUI (NavigationStack/NavigationLink, sheet, TabView)",
+  "extends": [
+    "ios-base"
+  ],
+  "detect": {
+    "code_markers": [
+      "import SwiftUI",
+      ": View {",
+      "NavigationLink",
+      "NavigationStack",
+      ".sheet("
+    ]
+  },
+  "screens": {
+    "name_conforms": {
+      "conforms": [
+        "View"
+      ],
+      "name_regex": "(?:Screen|Page)$",
+      "kind": "screen"
+    },
+    "nav_target_conforms": [
+      "View"
+    ]
+  },
+  "navigation": {
+    "mode": "contain",
+    "markers": [
+      [
+        "NavigationLink",
+        "forward"
+      ],
+      [
+        "\\.navigationDestination",
+        "forward"
+      ],
+      [
+        "\\.sheet",
+        "dialog"
+      ],
+      [
+        "\\.fullScreenCover",
+        "dialog"
+      ],
+      [
+        "\\.popover",
+        "dialog"
+      ],
+      [
+        "TabView",
+        "tab"
+      ],
+      [
+        "WindowGroup",
+        "provide"
+      ],
+      [
+        "UIHostingController",
+        "forward"
+      ]
+    ]
+  }
+}

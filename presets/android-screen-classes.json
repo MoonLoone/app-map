@@ -1,0 +1,22 @@
+{
+  "id": "android-screen-classes",
+  "title": "Android: экраны — классы с общим базовым классом, переход — создание экрана в вызове навигатора (свой навигатор, Voyager, Conductor и т.п.)",
+  "template": true,
+  "extends": [
+    "android-base"
+  ],
+  "screens": {
+    "base_classes": {}
+  },
+  "navigation": {
+    "markers": [],
+    "after_window": 0,
+    "require_marker": false,
+    "class_ref_patterns": [
+      [
+        "\\b(?:[Bb]ackTo\\w*|[Pp]opTo\\w*|[Pp]opUntil\\w*)\\s*(?:<\\s*|\\([^)]*?\\b)({SCREEN})(?:\\s*>|::class)",
+        "back"
+      ]
+    ]
+  }
+}
