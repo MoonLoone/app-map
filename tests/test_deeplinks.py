@@ -40,10 +40,12 @@ class DeeplinkTests(unittest.TestCase):
                                "sources": ["source.kt:1"]}]}
         return facts, data, out
 
-    def integrate(self, change=None):
+    def integrate(self, change=None, candidate_uri=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             facts, data, out = self.fixture(root)
+            if candidate_uri is not None:
+                facts["nodes"][1]["deeplinks"][0]["uri"] = candidate_uri
             if change:
                 change(data)
             (out / "startup.json").write_text(json.dumps(data), encoding="utf-8")
@@ -54,6 +56,70 @@ class DeeplinkTests(unittest.TestCase):
             finally:
                 os.chdir(cwd)
             return facts
+
+    @staticmethod
+    def coverage(data):
+        data["deeplinkCoverage"] = {"mechanisms": [
+            {"id": "new", "title": "Resolver", "condition": "first",
+             "status": "reviewed", "sources": ["source.kt:1"]},
+            {"id": "legacy", "title": "Legacy router", "condition": "fallback",
+             "status": "partial", "sources": ["source.kt:1"],
+             "limitations": ["Not all routes traced"]}],
+            "limitations": ["Only selected scope checked"]}
+        data["deeplinks"][0]["mechanisms"] = ["new"]
+
+    def test_inventory_accepts_parallel_mechanisms(self):
+        def change(data):
+            self.coverage(data)
+            data["deeplinks"].append({"id":"B", "uri":"legacy://detail",
+                                      "condition":"fallback", "mechanisms":["legacy"],
+                                      "sources":["source.kt:1"]})
+        facts = self.integrate(change)
+        self.assertEqual(len(facts["meta"]["startup"]["deeplinkCoverage"]["mechanisms"]), 2)
+        self.assertEqual(len(facts["nodes"][1]["deeplinks"]), 2)
+        facts["meta"].update(roots=[{"id":"A","kind":"app"}], stats={})
+        for n in facts["nodes"]:
+            n.setdefault("events", [])
+        public = build.public_view(facts)
+        self.assertNotIn("deeplinkCoverage", public["meta"]["startup"])
+        self.assertNotIn("deeplinkCandidates", public["nodes"][1])
+
+    def test_inventory_rejects_unknown_mechanism(self):
+        def change(data):
+            self.coverage(data)
+            data["deeplinks"][0]["mechanisms"] = ["missing"]
+        with self.assertRaises(ValueError):
+            self.integrate(change)
+
+    def test_partial_requires_limitations(self):
+        def change(data):
+            self.coverage(data)
+            del data["deeplinkCoverage"]["mechanisms"][1]["limitations"]
+        with self.assertRaises(ValueError):
+            self.integrate(change)
+
+    def test_inventory_rejects_duplicate_mechanism(self):
+        def change(data):
+            self.coverage(data)
+            data["deeplinkCoverage"]["mechanisms"].append(data["deeplinkCoverage"]["mechanisms"][0])
+        with self.assertRaises(ValueError):
+            self.integrate(change)
+
+    def test_unreviewed_candidate_hidden_even_if_uri(self):
+        def change(data):
+            self.coverage(data)
+            data["deeplinks"] = []
+        facts = self.integrate(change, candidate_uri="myapp://unverified")
+        self.assertNotIn("deeplinks", facts["nodes"][1])
+        self.assertEqual(facts["nodes"][1]["deeplinkCandidates"][0]["uri"], "myapp://unverified")
+
+    def test_scope_deeplink_only_target(self):
+        def change(data):
+            self.coverage(data)
+            data["edges"] = []
+        facts = self.integrate(change)
+        self.assertEqual(facts["nodes"][1]["deeplinks"][0]["uri"], "myapp://tasks/detail?id={id}")
+        self.assertEqual(facts["edges"], [])
 
     def test_verified_uri_keeps_raw_candidate(self):
         facts = self.integrate()

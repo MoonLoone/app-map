@@ -204,6 +204,29 @@
             "pathEdges"
           ],
           "properties": {
+            "deeplinkCoverage": {
+              "type": "object",
+              "description": "Реестр механизмов URI и пределы проверки; только полный JSON",
+              "required": ["mechanisms", "limitations"],
+              "properties": {
+                "mechanisms": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["id", "title", "condition", "status", "sources"],
+                    "properties": {
+                      "id": {"type": "string"},
+                      "title": {"type": "string"},
+                      "condition": {"type": "string"},
+                      "status": {"enum": ["reviewed", "partial", "excluded"]},
+                      "sources": {"type": "array", "items": {"type": "string"}},
+                      "limitations": {"type": "array", "items": {"type": "string"}}
+                    }
+                  }
+                },
+                "limitations": {"type": "array", "items": {"type": "string"}}
+              }
+            },
             "roots": {
               "type": "array",
               "items": {
@@ -741,6 +764,11 @@
             "properties": {
               "uri": {
                 "type": "string"
+              },
+              "mechanisms": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Ссылки на подтверждённые механизмы обработки URI"
               },
               "route": {
                 "type": "string"

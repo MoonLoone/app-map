@@ -249,6 +249,7 @@ def public_view(facts):
     result.pop("returns", None)
     if m.get("startup"):
         m["startup"].pop("limitations", None)
+        m["startup"].pop("deeplinkCoverage", None)
         m["startup"]["ways"] = [w for w in m["startup"]["ways"] if "не определён" not in w["first"]]
     st = m["stats"]
     st["screens"] = sum(n.get("inScope") and n["kind"] in navmodel.SCREEN for n in result["nodes"])
@@ -364,6 +365,8 @@ def main():
                  "excludedEdges": [e for e in facts["edges"] if e.get("evidence") not in ("direct","chain","declared")],
                  "excludedScreens": [n["id"] for n in facts["nodes"] if n.get("branch") == navmodel.NO_ENTRY]},
               "requests": {n["id"]: {"candidates": n.get("endpointCandidates", []), "excluded": [x for x in n.get("requestData", []) if x["status"] == "excluded"]} for n in facts["nodes"] if n.get("inScope")},
+              "deeplinks": {"coverage": (facts["meta"].get("startup") or {}).get("deeplinkCoverage"),
+                            "candidates": {n["id"]: n.get("deeplinkCandidates", []) for n in facts["nodes"] if n.get("deeplinkCandidates")}},
               "startupLimitations": (facts["meta"].get("startup") or {}).get("limitations", [])}
     with open(os.path.join(args.dir, "validation-diagnostics.json"), "w", encoding="utf-8") as fh:
         json.dump(report, fh, ensure_ascii=False, indent=2)
@@ -371,6 +374,12 @@ def main():
     print(f"Запросы: проверено экранов {requests['reviewedScreens']}, сетевых цепочек {requests['network']}, чтений кеша {requests['cached']}, предзагрузок {requests['earlier']}, исключено {requests['excluded']}, непроверенных кандидатов {requests['candidates']}")
     if startup_info:
         print(f"Стартовые маршруты: корней {len(startup_info['roots'])}, контекстных экранов {startup_info['contextScreens']}, переходов {startup_info['pathEdges']}")
+    coverage = (startup_info or {}).get("deeplinkCoverage")
+    if coverage is None:
+        print("Диплинки: реестр механизмов отсутствует; полнота не проверена (старый формат startup.json)")
+    else:
+        mechanisms = coverage["mechanisms"]
+        print(f"Диплинки: механизмов {len(mechanisms)}, проверено {sum(m['status'] == 'reviewed' for m in mechanisms)}, частично {sum(m['status'] == 'partial' for m in mechanisms)}, исключено {sum(m['status'] == 'excluded' for m in mechanisms)}; ограничения — validation-diagnostics.json")
     print(f"Ответы модели приняты: названия экранов {used['screen']}, подписи переходов {used['edge']}, "
           f"источники {used['unresolved']}")
     if problems:

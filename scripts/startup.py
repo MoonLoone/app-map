@@ -108,13 +108,47 @@ def integrate(facts, directory):
     for n in facts["nodes"]:
         if n.get("startupContext") and n["id"] not in seen:
             raise ValueError("startup.json: недостижимый контекст " + n["id"])
+    # Optional on old maps, mandatory for new skill runs. A declared inventory
+    # is not proof of completeness: retain its explicit review limitations.
+    coverage = data.get("deeplinkCoverage")
+    mechanism_ids = set()
+    if coverage is not None:
+        if not isinstance(coverage, dict) or not isinstance(coverage.get("mechanisms"), list):
+            raise ValueError("startup.json: некорректный deeplinkCoverage")
+        for mechanism in coverage["mechanisms"]:
+            if not isinstance(mechanism, dict):
+                raise ValueError("startup.json: некорректное описание механизма")
+            mid = mechanism.get("id")
+            if not isinstance(mid, str) or not mid.strip() or mid in mechanism_ids:
+                raise ValueError("startup.json: повтор или неверный id механизма диплинков")
+            mechanism_ids.add(mid)
+            if mechanism.get("status") not in ("reviewed", "partial", "excluded"):
+                raise ValueError("startup.json: неверный статус механизма диплинков")
+            if not all(isinstance(mechanism.get(k), str) and mechanism[k].strip() for k in ("title", "condition")):
+                raise ValueError("startup.json: механизму нужны название и условие")
+            sources(mechanism["sources"])
+            limits = mechanism.get("limitations", [])
+            if not isinstance(limits, list) or any(not isinstance(x, str) or not x.strip() for x in limits):
+                raise ValueError("startup.json: ограничения механизма должны быть списком строк")
+            if mechanism["status"] != "reviewed" and not limits:
+                raise ValueError("startup.json: объясни неполноту или исключение механизма")
+        if not isinstance(coverage.get("limitations"), list) or any(not isinstance(x, str) or not x.strip() for x in coverage["limitations"]):
+            raise ValueError("startup.json: укажи ограничения проверки диплинков")
+        if not mechanism_ids and not coverage["limitations"]:
+            raise ValueError("startup.json: объясни отсутствие механизмов диплинков")
     reviewed = {}
     for link in data.get("deeplinks", []):
         nid = link["id"]
-        if nid not in local or nid not in seen:
+        if nid not in local or (nid not in seen and not local[nid].get("inScope")):
             raise ValueError("startup.json: диплинк на экран вне подтверждённого пути " + nid)
         if not is_full_uri(link.get("uri")) or not isinstance(link.get("condition"), str) or not link["condition"].strip():
             raise ValueError("startup.json: диплинку нужен полный URI и условие")
+        if coverage is not None:
+            ids = link.get("mechanisms")
+            if not isinstance(ids, list) or not ids or any(not isinstance(mid, str) or mid not in mechanism_ids for mid in ids):
+                raise ValueError("startup.json: диплинк не связан с исследованным механизмом")
+            if any(m["id"] in ids and m["status"] == "excluded" for m in coverage["mechanisms"]):
+                raise ValueError("startup.json: диплинк связан с исключённым механизмом")
         optional = link.get("optionalParameters", [])
         if (not isinstance(optional, list)
                 or any(not isinstance(name, str) or not re.search(r"(?:[?&])[^=&?#]+=" + re.escape("{" + name + "}") + r"(?:[&#]|$)", link["uri"]) for name in optional)):
@@ -126,14 +160,22 @@ def integrate(facts, directory):
         if any(r["uri"] == row["uri"] for r in reviewed.get(nid, [])):
             raise ValueError("startup.json: повтор URI для " + nid)
         reviewed.setdefault(nid, []).append(row)
+    if coverage is not None:
+        # The inventory is authoritative for public links. Do not silently keep
+        # syntactically valid URI candidates from mechanisms not actually traced.
+        for n in facts["nodes"]:
+            if n.get("deeplinks"):
+                n["deeplinkCandidates"] = n.pop("deeplinks")
     for nid, links in reviewed.items():
         n = local[nid]
         # Preserve the scanner's evidence, including route names, in the full JSON.
-        n["deeplinkCandidates"] = n.get("deeplinks", [])
+        n.setdefault("deeplinkCandidates", n.get("deeplinks", []))
         n["deeplinks"] = links
     for way in data["ways"]:
         sources(way["sources"])
     meta["startup"] = {k: copy.deepcopy(data[k]) for k in ("roots", "ways", "limitations")}
+    if coverage is not None:
+        meta["startup"]["deeplinkCoverage"] = copy.deepcopy(coverage)
     meta["startup"]["contextScreens"] = sum(bool(n.get("startupContext")) for n in facts["nodes"])
     meta["startup"]["pathEdges"] = len(pairs)
     return meta["startup"]
