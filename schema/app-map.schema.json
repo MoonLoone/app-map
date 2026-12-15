@@ -193,6 +193,16 @@
             }
           }
         },
+        "screenshots": {
+          "type": "object",
+          "description": "Опциональный режим реальных кадров",
+          "required": ["enabled", "captured", "total"],
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "captured": {"type": "integer", "minimum": 0},
+            "total": {"type": "integer", "minimum": 0}
+          }
+        },
         "startup": {
           "type": "object",
           "description": "Проверенные стартовые маршруты из startup.json",
@@ -792,6 +802,22 @@
                 "type": "integer"
               }
             }
+          }
+        },
+        "screenshot": {
+          "type": "object",
+          "description": "Метаданные локального визуально подтверждённого кадра",
+          "required": ["file", "sha256", "width", "height", "status", "evidence"],
+          "properties": {
+            "file": {"type": "string"},
+            "sha256": {"type": "string"},
+            "width": {"type": "integer"},
+            "height": {"type": "integer"},
+            "status": {"const": "verified"},
+            "evidence": {"type": "string"},
+            "device": {"type": "string"},
+            "capturedAt": {"type": "string"},
+            "confirmedAt": {"type": "string"}
           }
         },
         "deeplinkCandidates": {

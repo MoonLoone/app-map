@@ -22,6 +22,7 @@ import history  # noqa: E402
 import navmodel  # noqa: E402
 import startup  # noqa: E402
 import request_review  # noqa: E402
+import screenshots  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TEMPLATE = os.path.join(HERE, "..", "templates", "map.html")
@@ -266,6 +267,7 @@ def main():
     ap = argparse.ArgumentParser(description="Сборка карты приложения")
     ap.add_argument("dir", help="каталог карты, например build/app-map/tasks")
     ap.add_argument("--base", default=None, help="с какой сборкой сравнивать: файл app-map.json или снимок из history/")
+    ap.add_argument("--screenshots", action="store_true", help="режим скриншотов из подтверждённого сеанса захвата")
     args = ap.parse_args()
     util.setup_console()
 
@@ -351,12 +353,27 @@ def main():
     facts["meta"]["diffBase"] = base_name if base else None
     if base:
         facts["meta"]["diff"] = history.diff_maps(screens_view(base, facts), screens_view(facts))
+    public = public_view(facts)
+    images, shot_meta, shot_missing = {}, {}, {}
+    if args.screenshots:
+        try:
+            images, shot_meta, shot_missing = screenshots.apply(args.dir, public)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            print(f"ОШИБКА: скриншоты: {exc}")
+            return 2
+        summary = {"enabled": True, "captured": len(images), "total": len(screenshots.targets(public))}
+        facts["meta"]["screenshots"] = summary
+        public["meta"]["screenshots"] = summary
+        for n in facts["nodes"]:
+            if n["id"] in shot_meta:
+                n["screenshot"] = shot_meta[n["id"]]
+        print(f"Скриншоты: {summary['captured']} из {summary['total']} экранов подтверждены")
     with open(out_json, "w", encoding="utf-8") as fh:
         json.dump(facts, fh, ensure_ascii=False, indent=1)
     with open(TEMPLATE, encoding="utf-8") as fh:
         tpl = fh.read()
-    data = json.dumps(public_view(facts), ensure_ascii=False).replace("</", "<\\/")
-    html = tpl.replace("/*__APP_MAP_DATA__*/null", data)
+    data = json.dumps(public, ensure_ascii=False).replace("</", "<\\/")
+    html = tpl.replace("/*__APP_MAP_SCREENSHOTS__*/null", json.dumps(images), 1).replace("/*__APP_MAP_DATA__*/null", data, 1)
     out_html = os.path.join(args.dir, f"app-map{suffix}.html")
     with open(out_html, "w", encoding="utf-8") as fh:
         fh.write(html)
@@ -368,6 +385,8 @@ def main():
               "deeplinks": {"coverage": (facts["meta"].get("startup") or {}).get("deeplinkCoverage"),
                             "candidates": {n["id"]: n.get("deeplinkCandidates", []) for n in facts["nodes"] if n.get("deeplinkCandidates")}},
               "startupLimitations": (facts["meta"].get("startup") or {}).get("limitations", [])}
+    if args.screenshots:
+        report["screenshots"] = {"missing": shot_missing, "summary": facts["meta"]["screenshots"]}
     with open(os.path.join(args.dir, "validation-diagnostics.json"), "w", encoding="utf-8") as fh:
         json.dump(report, fh, ensure_ascii=False, indent=2)
     st = facts["meta"]["stats"]

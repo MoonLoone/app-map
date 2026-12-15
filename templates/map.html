@@ -134,6 +134,8 @@ pre {
 .node.root .tg-c { stroke: var(--entry); }
 .node.external .tg-c { stroke: var(--external); }
 .node .tg-t { font-size: 10px; fill: var(--muted); text-anchor: middle; pointer-events: none; }
+.node .shot-placeholder { font-size: 12px; fill: var(--muted); }
+.screen-shot { display: block; max-width: 100%; max-height: 720px; object-fit: contain; margin: 10px auto; border-radius: 8px; border: 1px solid var(--border); }
 .toolbar select { padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; }
 .crumbs { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
 .crumbs a { color: var(--entry); cursor: pointer; }
@@ -192,6 +194,9 @@ svg.quiet .edge.hl text { display: inline; }
   </div>
   <div class="toolbar">
     <input id="q" type="search" placeholder="Поиск: экран, событие, эндпоинт, тоггл, диплинк">
+    <label id="shotModeWrap" hidden style="display:none">Вид карты
+      <select id="shotMode" aria-label="Вид карты"><option value="simple">Простой вид</option><option value="screenshots">Скрин</option></select>
+    </label>
     <button id="startupHome" type="button">Начало приложения</button>
     <button id="expandAll" type="button">Развернуть всё</button>
     <button id="collapseAll" type="button">Свернуть всё</button>
@@ -219,8 +224,10 @@ svg.quiet .edge.hl text { display: inline; }
 <script>
 const DATA = /*__APP_MAP_DATA__*/null;
 const ADB_TOKEN = /*__APP_MAP_ADB__*/null;
+const SHOTS = /*__APP_MAP_SCREENSHOTS__*/null || {};
 const N = DATA.nodes, E = DATA.edges, META = DATA.meta;
-const W = 214, H = 66, CX = 270, RY = 92, PAD = 24, NO_ENTRY = "no_entry";
+const W = 214, CX = 270, PAD = 24, NO_ENTRY = "no_entry";
+let H = 66, RY = 92, shotMode = false;
 const SCREEN = n => n.kind === "screen" || n.kind === "dialog";
 const BACK_TEXT = { exit: "выход из приложения (стек пуст)", other: "в фичу, из которой открыли экран", "?": "неизвестно: не найдено, откуда открывается экран" };
 const ENTRY_TEXT = { app: "Старт приложения", feature: "Вход из другой фичи" };
@@ -295,7 +302,7 @@ const nodeEls = {};
 N.forEach(n => {
   n.x = PAD; n.y = PAD;
   const g = el("g", { class: "node " + nodeClass(n) + (n.change ? " chg-" + n.change : ""), tabindex: 0 }, gN);
-  el("rect", { class: "box", width: W, height: H, rx: 10 }, g);
+  const rect = el("rect", { class: "box", width: W, height: H, rx: 10 }, g);
   const tl = title(n);
   const t1 = el("text", { x: 12, y: 22 }, g); t1.textContent = tl.length > 30 ? tl.slice(0, 29) + "…" : tl;
   const sub = n.branchRoot && n.id !== NO_ENTRY ? ROOT_KIND[n.rootKind] + " · " + n.cls : n.cls;
@@ -312,11 +319,22 @@ N.forEach(n => {
   } else if (n.startupContext) parts.push("путь к фиче");
   else if (n.id === NO_ENTRY) parts.push(`экранов: ${descCount(n.id)}`);
   if (parts.length) { const t3 = el("text", { x: 12, y: 56, class: "badge" }, g); t3.textContent = parts.join(" · "); }
+  let shot = null, missing = null;
+  if (META.screenshots && SCREEN(n)) {
+    if (SHOTS[n.id]) {
+      shot = el("image", { x: 10, y: 68, width: W - 20, height: 280, preserveAspectRatio: "xMidYMid meet", "pointer-events": "none" }, g);
+      shot.style.display = "none";
+    } else {
+      missing = el("text", { x: W/2, y: 205, "text-anchor": "middle", class: "shot-placeholder" }, g);
+      missing.textContent = "Снимок не получен";
+      missing.style.display = "none";
+    }
+  }
   const tt = el("title", {}, g); tt.textContent = tl + "\n" + n.cls;
   let tog = null;
   if (kids(n.id).length) {
     tog = el("g", { class: "tg" }, g);
-    el("circle", { class: "tg-c", cx: W, cy: H / 2, r: 10 }, tog);
+    tog.circle = el("circle", { class: "tg-c", cx: W, cy: H / 2, r: 10 }, tog);
     tog.label = el("text", { class: "tg-t", x: W, y: H / 2 + 3.5 }, tog);
     tog.addEventListener("click", ev => { ev.stopPropagation(); toggle(n.id); });
   }
@@ -324,8 +342,49 @@ N.forEach(n => {
   g.addEventListener("keydown", ev => { if (ev.key === "Enter") select(n.id); });
   g.addEventListener("mouseenter", () => { hoverId = n.id; paint(); });
   g.addEventListener("mouseleave", () => { hoverId = null; paint(); });
-  nodeEls[n.id] = { g, tog };
+  nodeEls[n.id] = { g, tog, rect, shot, missing };
 });
+
+function syncShotPanel() {
+  const slot = document.getElementById("screenShotSlot");
+  if (!slot) return;
+  slot.hidden = !shotMode;
+  slot.replaceChildren();
+  if (!shotMode || !selected) return;
+  if (SHOTS[selected]) {
+    const img = document.createElement("img");
+    img.className = "screen-shot";
+    img.alt = title(byId[selected]);
+    img.src = SHOTS[selected];
+    slot.appendChild(img);
+  } else {
+    const p = document.createElement("p");
+    p.className = "note";
+    p.textContent = "Снимок не получен";
+    slot.appendChild(p);
+  }
+}
+function setShotMode(enabled) {
+  shotMode = !!(enabled && META.screenshots);
+  H = shotMode ? 360 : 66;
+  RY = H + 26;
+  N.forEach(n => {
+    const it = nodeEls[n.id];
+    it.rect.setAttribute("height", H);
+    if (it.tog) {
+      it.tog.circle.setAttribute("cy", H/2);
+      it.tog.label.setAttribute("y", H/2+3.5);
+    }
+    if (it.shot) {
+      it.shot.style.display = shotMode ? "" : "none";
+      if (shotMode && !it.shot.hasAttribute("href")) it.shot.setAttribute("href", SHOTS[n.id]);
+    }
+    if (it.missing) it.missing.style.display = shotMode ? "" : "none";
+  });
+  document.getElementById("shotMode").value = shotMode ? "screenshots" : "simple";
+  syncShotPanel();
+  update({instant: true, after: fit});
+}
 
 function toggle(id) { if (expanded.has(id)) expanded.delete(id); else expanded.add(id); pathSet = null; update(); }
 
@@ -599,6 +658,7 @@ function select(id) {
   const inc = E.filter(e => e.to === id || e.toScreen === id), out = E.filter(e => e.from === id);
   let h = `<h2>${esc(title(n))}${prov(n.titleBy)}</h2>`;
   h += crumbs(n);
+  if (META.screenshots && SCREEN(n)) h += `<div id="screenShotSlot" hidden></div>`;
   if (n.branchRoot) h += `<div class="insight info">Корень ветки: ${esc(ROOT_KIND[n.rootKind])}. Экранов в ветке: ${N.filter(x => x.branch === n.id).length}.</div>`;
   if (n.desc) h += `<p>${esc(n.desc)}${prov("llm")}</p>`;
   if (n.startupContext) h += `<p class="note">Экран на пути от запуска приложения к исследуемой фиче. Не входит в статистику фичи.</p>`;
@@ -633,7 +693,7 @@ function select(id) {
     if (cached.length) h += `<h3>Использование ранее полученных данных</h3>` + cached.map(requestCard).join("");
     h += `<h3>Тогглы</h3>` + (n.toggles.length ? `<div class="chips">${n.toggles.map(t => `<span class="chip tg${q && t.toLowerCase().includes(q) ? " match" : ""}">${esc(t)}</span>`).join("")}</div>` : `<p class="note">нет</p>`);
   }
-  panel.innerHTML = h; panel.scrollTop = 0; syncAdbLinks();
+  panel.innerHTML = h; panel.scrollTop = 0; syncAdbLinks(); syncShotPanel();
   history.replaceState(null, "", "#screen=" + encodeURIComponent(id));
   const pb = document.getElementById("pathBtn");
   if (pb) pb.addEventListener("click", () => showPaths(id));
@@ -651,6 +711,7 @@ function intro() {
   const st = META.stats || {};
   let h = `<h2>${esc(META.name)}</h2><p>${st.screens} экранов · ${st.edges} переходов · ${st.events} уникальных событий · ${st.toggles} тогглов · ${st.deeplinks || 0} диплинков</p>`;
   h += `<p class="note">При наличии стартовых маршрутов путь до фичи раскрыт сразу; остальные ветки свёрнуты. Корень каждой ветки — точка входа. Нажмите на корень или экран — раскроются экраны, в которые с него можно уйти, а справа откроется панель: переходы, диплинки, события аналитики, запросы и тогглы. Кружок справа у экрана сворачивает и раскрывает ветку. Поиск раскрывает ветки с найденными экранами. Ссылку на открытый экран можно скопировать из адресной строки.</p>`;
+  if (META.screenshots) h += `<p class="note">Снимки: ${META.screenshots.captured} из ${META.screenshots.total} экранов. Вид карты можно переключить сверху.</p>`;
   if (META.startup) {
     h += `<h3>Открытие приложения</h3><p class="note">Сначала — способы запуска и первые пользовательские экраны. Стартовые пути проверены по исходникам; фактический порядок кадров не измерялся.</p><ul class="links">` +
       META.startup.roots.map(r => `<li><a data-go="${esc(r.id)}">${esc(title(byId[r.id]))}</a> · ${esc(r.condition)}</li>`).join("") + `</ul>`;
@@ -695,7 +756,7 @@ function panTo(id) {
   const inside = (x, y) => x * view.k + view.x >= 0 && y * view.k + view.y >= 0 && x * view.k + view.x <= r.width && y * view.k + view.y <= r.height;
   if (inside(minX, minY) && inside(maxX, maxY)) return;
   if ((maxX - minX) * view.k > r.width || (maxY - minY) * view.k > r.height) {
-    view.k = Math.max(0.25, Math.min(view.k, r.width / (maxX - minX + 80), r.height / (maxY - minY + 80)));
+    view.k = Math.max(shotMode ? 0.08 : 0.25, Math.min(view.k, r.width / (maxX - minX + 80), r.height / (maxY - minY + 80)));
   }
   view.x = r.width / 2 - (minX + maxX) / 2 * view.k; view.y = r.height / 2 - (minY + maxY) / 2 * view.k; applyView();
 }
@@ -704,7 +765,7 @@ function focusOn(ids) {
   if (!ns.length || !r.width) return;
   const minX = Math.min(...ns.map(n => n.tx)) - 60, maxX = Math.max(...ns.map(n => n.tx)) + W + 60;
   const minY = Math.min(...ns.map(n => n.ty)) - 60, maxY = Math.max(...ns.map(n => n.ty)) + H + 60;
-  const k = Math.max(0.25, Math.min(1, r.width / (maxX - minX), r.height / (maxY - minY)));
+  const k = Math.max(shotMode ? 0.08 : 0.25, Math.min(1, r.width / (maxX - minX), r.height / (maxY - minY)));
   view = { k, x: r.width / 2 - (minX + maxX) / 2 * k, y: r.height / 2 - (minY + maxY) / 2 * k };
   applyView();
 }
@@ -713,14 +774,14 @@ function fit() {
   const xs = vis.map(n => n.tx), ys = vis.map(n => n.ty);
   const minX = Math.min(...xs) - 10, minY = Math.min(...ys) - 10, maxX = Math.max(...xs) + W + 24, maxY = Math.max(...ys) + H + 10;
   const r = svg.getBoundingClientRect();
-  const k = Math.max(0.25, Math.min(r.width / (maxX - minX), r.height / (maxY - minY), 1.4));
+  const k = Math.max(shotMode ? 0.08 : 0.25, Math.min(r.width / (maxX - minX), r.height / (maxY - minY), 1.4));
   view = { k, x: (r.width - (maxX - minX) * k) / 2 - minX * k, y: (r.height - (maxY - minY) * k) / 2 - minY * k };
   applyView();
 }
 svg.addEventListener("wheel", ev => {
   ev.preventDefault();
   const r = svg.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
-  const k = Math.min(3, Math.max(0.25, view.k * Math.exp(-ev.deltaY * 0.0015)));
+  const k = Math.min(3, Math.max(shotMode ? 0.08 : 0.25, view.k * Math.exp(-ev.deltaY * 0.0015)));
   view.x = mx - (mx - view.x) * (k / view.k); view.y = my - (my - view.y) * (k / view.k); view.k = k; applyView();
 }, { passive: false });
 let drag = null;
@@ -746,7 +807,13 @@ document.getElementById("collapseAll").addEventListener("click", () => { expande
 document.getElementById("fit").addEventListener("click", fit);
 panel.addEventListener("click", ev => { const b = ev.target.closest("[data-adb-uri]"); if (b && !b.hidden) { openAdb(b.dataset.adbUri); return; } const a = ev.target.closest("[data-go]"); if (a) select(a.dataset.go); });
 window.addEventListener("resize", fit);
+const shotControl = document.getElementById("shotModeWrap");
+if (META.screenshots) {
+  shotControl.hidden = false; shotControl.style.display = "";
+  document.getElementById("shotMode").addEventListener("change", ev => setShotMode(ev.target.value === "screenshots"));
+}
 intro(); update({ instant: true }); fit();
+if (META.screenshots && META.screenshots.captured > 0) setShotMode(true);
 const start = decodeURIComponent(location.hash.replace(/^#screen=/, ""));
 if (start && byId[start]) select(start);
 if (ADB_TOKEN) {
