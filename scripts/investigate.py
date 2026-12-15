@@ -1,7 +1,6 @@
-"""Discover application-wide navigation and network conventions in a fresh agent session."""
+"""Prepare a provider-independent architecture research task."""
 import argparse
 import json
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -44,41 +43,48 @@ cache hit/miss, авторизации, тогглов и повторов; мо
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scope", required=True)
-    parser.add_argument("--out", required=True, help="output directory for architecture.md")
-    parser.add_argument("--timeout", type=int, default=600)
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--collect", action="store_true",
+                        help="record a report returned by a separate read-only agent")
     args = parser.parse_args()
-    if not shutil.which("codex"):
-        print("ERROR: Codex CLI unavailable; architecture discovery not performed")
-        return 2
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     report = out / "architecture.md"
-    log = out / "architecture.log"
-    if report.exists():
-        print("ERROR: archive existing architecture.md before fresh discovery")
-        return 2
+    task = out / "architecture.task.md"
+    meta = out / "architecture.meta.json"
+
     def git(*args):
-        result = subprocess.run(["git", *args], capture_output=True, text=True)
-        return result.stdout.strip() if result.returncode == 0 else ""
-    before = {"commit": git("rev-parse", "HEAD"), "branch": git("branch", "--show-current"), "scope": args.scope}
-    prompt = PROMPT + "\nScope: " + args.scope
-    command = ["codex", "exec", "--ephemeral", "--sandbox", "read-only", "--color", "never",
-               "-c", 'approval_policy="never"', "--output-last-message", str(report), prompt]
-    with log.open("w", encoding="utf-8") as fh:
         try:
-            result = subprocess.run(command, stdout=fh, stderr=subprocess.STDOUT, timeout=args.timeout)
-        except subprocess.TimeoutExpired:
-            print("ERROR: architecture discovery timed out; see", log)
+            result = subprocess.run(["git", *args], capture_output=True, text=True)
+        except OSError:
+            return ""
+        return result.stdout.strip() if result.returncode == 0 else ""
+
+    snapshot = {"commit": git("rev-parse", "HEAD"), "branch": git("branch", "--show-current"),
+                "scope": args.scope, "project": str(Path.cwd().resolve())}
+    if args.collect:
+        previous = json.loads(meta.read_text(encoding="utf-8"))
+        if any(previous.get(k) != v for k, v in snapshot.items()):
+            print("ERROR: checkout or scope changed")
             return 2
-    if result.returncode or not report.is_file() or not report.read_text(encoding="utf-8").strip():
-        print("ERROR: architecture discovery did not produce a report; see", log)
+        if not report.is_file() or not report.read_text(encoding="utf-8").strip():
+            print("ERROR: separate agent report missing")
+            return 2
+        snapshot["status"] = "report_received"
+        meta.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2), encoding="utf-8")
+        print("Report received; agent independence must be verified by the orchestrator.")
+        return 0
+    if any(p.exists() for p in (report, task, meta)):
+        print("ERROR: archive previous research before preparing a fresh task")
         return 2
-    if before["commit"] != git("rev-parse", "HEAD") or before["branch"] != git("branch", "--show-current"):
-        print("ERROR: checkout changed during architecture discovery")
-        return 2
-    (out / "architecture.meta.json").write_text(json.dumps(before, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("Architecture discovery:", report)
+    task.write_text(PROMPT + "\nScope: " + args.scope + "\nProject: " + snapshot["project"],
+                    encoding="utf-8")
+    snapshot["status"] = "pending"
+    meta.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2), encoding="utf-8")
+    print("Task prepared:", task)
+    print("Send to a fresh read-only agent; save its report to", report)
     return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
