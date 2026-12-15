@@ -748,6 +748,11 @@
               "condition": {
                 "type": "string"
               },
+              "optionalParameters": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Имена необязательных параметров URI; при запуске через ADB пустые значения удаляются"
+              },
               "sources": {
                 "type": "array",
                 "items": {"type": "string"}

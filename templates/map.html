@@ -137,7 +137,10 @@ pre {
 .toolbar select { padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; font-size: 13px; }
 .crumbs { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
 .crumbs a { color: var(--entry); cursor: pointer; }
-.dl { border: 1px solid var(--border); border-left: 3px solid var(--deeplink); border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; }
+.dl { border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; }
+.dl.adb-active { border-left: 3px solid var(--deeplink); }
+.panel button.adb-link { border: 0; padding: 0; background: none; color: var(--entry); text-decoration: underline; text-align: left; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; word-break: break-all; }
+.panel button.adb-link[hidden] { display: none; }
 .dl .uri { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; word-break: break-all; }
 .roottag { font-size: 11px; color: var(--entry); margin-left: 4px; }
 .edge text { font-size: 10.5px; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
@@ -215,6 +218,7 @@ svg.quiet .edge.hl text { display: inline; }
 <footer id="footer"></footer>
 <script>
 const DATA = /*__APP_MAP_DATA__*/null;
+const ADB_TOKEN = /*__APP_MAP_ADB__*/null;
 const N = DATA.nodes, E = DATA.edges, META = DATA.meta;
 const W = 214, H = 66, CX = 270, RY = 92, PAD = 24, NO_ENTRY = "no_entry";
 const SCREEN = n => n.kind === "screen" || n.kind === "dialog";
@@ -506,6 +510,83 @@ function crumbs(n) {
   if (!chain.length) return "";
   return `<div class="crumbs">${chain.map(a => `<a data-go="${esc(a)}">${esc(title(byId[a]))}</a>`).join(" → ")} → ${esc(title(n))}</div>`;
 }
+// Static HTML is always read-only; only the loopback bridge injects a token.
+let adbDevices = [], adbLinks = new Set(), adbBusy = false;
+const deeplinksByUri = new Map();
+N.forEach(n => (n.deeplinks || []).forEach(d => {
+  const previous = deeplinksByUri.get(d.uri);
+  const optional = d.optionalParameters || [];
+  deeplinksByUri.set(d.uri, previous ? previous.filter(k => optional.includes(k)) : optional);
+}));
+function deeplinkCard(d) {
+  return `<div class="dl"><div class="uri" data-adb-text>${esc(d.uri)}</div><button type="button" class="adb-link" data-adb-uri="${esc(d.uri)}" hidden title="Открыть на Android-устройстве через ADB">${esc(d.uri)}</button>${d.condition ? `<div class="note">${esc(d.condition)}</div>` : ""}</div>`;
+}
+function syncAdbLinks() {
+  panel.querySelectorAll("[data-adb-uri]").forEach(b => {
+    const active = !!ADB_TOKEN && adbDevices.length > 0 && adbLinks.has(b.dataset.adbUri);
+    b.hidden = !active;
+    b.disabled = adbBusy;
+    const card = b.closest(".dl");
+    card.querySelector("[data-adb-text]").hidden = active;
+    card.classList.toggle("adb-active", active);
+  });
+}
+async function adbApi(path, payload) {
+  const headers = {"X-App-Map-Token": ADB_TOKEN};
+  const opts = {headers, cache: "no-store"};
+  if (payload) {
+    headers["Content-Type"] = "application/json";
+    opts.method = "POST"; opts.body = JSON.stringify(payload);
+  }
+  const response = await fetch(path, opts);
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "ADB недоступен");
+  return result;
+}
+async function refreshAdb() {
+  if (!ADB_TOKEN) return;
+  try {
+    const status = await adbApi("/api/status");
+    adbDevices = status.devices || [];
+    adbLinks = new Set(status.links || []);
+  } catch (_) {
+    adbDevices = []; adbLinks = new Set();
+  }
+  syncAdbLinks();
+}
+async function openAdb(template) {
+  if (!ADB_TOKEN || adbBusy) return;
+  adbBusy = true; syncAdbLinks();
+  try {
+    await refreshAdb();
+    if (!adbDevices.length || !adbLinks.has(template)) return;
+    let device = adbDevices[0];
+    if (adbDevices.length > 1) {
+      const options = adbDevices.map((d, i) => `${i+1}. ${d.model || "Android"} (${d.serial})`).join("\n");
+      const choice = prompt("Выберите устройство (номер):\n" + options, "1");
+      if (choice === null) return;
+      device = adbDevices[Number(choice) - 1];
+      if (!device) throw new Error("Устройство не выбрано");
+    }
+    const values = Object.create(null);
+    const optional = deeplinksByUri.get(template) || [];
+    const params = [...new Set([...template.matchAll(/\{([A-Za-z][A-Za-z0-9_]*)\}/g)].map(m => m[1]))];
+    for (const name of params) {
+      const value = prompt("Параметр " + name + (optional.includes(name) ? " (можно оставить пустым)" : " (обязательный)"), "");
+      if (value === null) return;
+      if (!value.trim() && !optional.includes(name)) throw new Error("Укажите параметр " + name);
+      values[name] = value;
+    }
+    await adbApi("/api/open", {template, values, serial: device.serial});
+    // The VIEW intent was submitted; actual destination depends on Android and app state.
+    alert("Команда открытия отправлена на устройство.");
+  } catch (error) {
+    alert(error.message || "Не удалось открыть диплинк");
+  } finally {
+    adbBusy = false;
+    await refreshAdb();
+  }
+}
 function select(id) {
   if (!byId[id]) return;
   selected = id; pathSet = null; related = null;
@@ -523,7 +604,7 @@ function select(id) {
   if (n.change) h += `<div class="insight chg">${n.change === "added" ? "Новый с прошлой сборки" : "Изменился с прошлой сборки: " + esc((n.changeNotes || []).join("; "))}</div>`;
   if (!n.branchRoot) h += `<p><button type="button" id="pathBtn">Все пути от точек входа</button></p><div class="paths" id="paths"></div>`;
   const dls = n.deeplinks || [];
-  if (dls.length) h += `<h3>Диплинки (${dls.length})</h3>` + dls.map(d => `<div class="dl"><div class="uri">${esc(d.uri)}</div>${d.condition ? `<div class="note">${esc(d.condition)}</div>` : ""}</div>`).join("")
+  if (dls.length) h += `<h3>Диплинки (${dls.length})</h3>` + dls.map(deeplinkCard).join("")
     + `<p class="note">Открывают этот экран снаружи приложения. На карте не рисуются.</p>`;
   const eps = n.entryPoints || [];
   if (eps.length) h += `<h3>Точки входа (${eps.length})</h3><div class="links"><ul>${eps.map(ep => `<li>${esc(ENTRY_TEXT[ep.kind] || ep.title)}${ep.cond ? ` <span class="note">· ${esc(ep.cond.toggles.join(", ") + (ep.cond.on ? " вкл." : " выкл."))}</span>` : ""}</li>`).join("")}</ul></div>`;
@@ -550,7 +631,7 @@ function select(id) {
     if (cached.length) h += `<h3>Использование ранее полученных данных</h3>` + cached.map(requestCard).join("");
     h += `<h3>Тогглы</h3>` + (n.toggles.length ? `<div class="chips">${n.toggles.map(t => `<span class="chip tg${q && t.toLowerCase().includes(q) ? " match" : ""}">${esc(t)}</span>`).join("")}</div>` : `<p class="note">нет</p>`);
   }
-  panel.innerHTML = h; panel.scrollTop = 0;
+  panel.innerHTML = h; panel.scrollTop = 0; syncAdbLinks();
   history.replaceState(null, "", "#screen=" + encodeURIComponent(id));
   const pb = document.getElementById("pathBtn");
   if (pb) pb.addEventListener("click", () => showPaths(id));
@@ -577,7 +658,7 @@ function intro() {
   h += `<h3>Точки входа (${ROOT_LIST.length})</h3><p class="note">Корни веток: экраны старта приложения, затем экраны, которые открываются из других фич или только по диплинку. </p>`;
   h += `<div class="links"><ul>${ROOT_LIST.map(r => `<li><a data-go="${esc(r.id)}">${esc(r.id === NO_ENTRY ? "Вход не найден" : r.title)}</a> <span class="note">· ${esc(ROOT_KIND[r.kind])} · экранов ${r.id === NO_ENTRY ? descCount(r.id) : N.filter(n => n.branch === r.id).length}</span></li>`).join("")}</ul></div>`;
   const linked = N.filter(n => (n.deeplinks || []).length);
-  if (linked.length) h += `<h3>Диплинки (${linked.length} экранов)</h3><div class="links"><ul>${linked.map(n => `<li><a data-go="${esc(n.id)}">${esc(title(n))}</a>${n.deeplinks.map(d => `<div class="dl"><div class="uri">${esc(d.uri)}</div>${d.condition ? `<div class="note">${esc(d.condition)}</div>` : ""}</div>`).join("")}</li>`).join("")}</ul></div>`;
+  if (linked.length) h += `<h3>Диплинки (${linked.length} экранов)</h3><div class="links"><ul>${linked.map(n => `<li><a data-go="${esc(n.id)}">${esc(title(n))}</a>${n.deeplinks.map(deeplinkCard).join("")}</li>`).join("")}</ul></div>`;
   if (st.folded) h += `<p class="note">Частей экранов свёрнуто в свои экраны: ${st.folded} (шторки, фильтры, состояния). Они перечислены в панели экрана в разделе «Внутри экрана».</p>`;
   const d = META.diff;
   if (d) {
@@ -597,7 +678,7 @@ function intro() {
       + [["direct", "в коде экрана или его ViewModel"], ["chain", "по цепочке вызовов (роутер, API фичи, блок на чужом экране)"], ["declared", "в навигационном графе, маршрутах или манифесте"], ["llm", "источник указала модель"], ["unknown", "без отметки (факты собраны старой версией scan.py)"]]
         .filter(([k]) => q.byEvidence[k]).map(([k, t]) => `${t}: ${q.byEvidence[k]}`).join(" · ") + `</p>`;
   }
-  panel.innerHTML = h;
+  panel.innerHTML = h; syncAdbLinks();
 }
 
 // ---------- Масштаб и сдвиг ----------
@@ -661,11 +742,15 @@ document.getElementById("startupHome").addEventListener("click", () => {
 document.getElementById("expandAll").addEventListener("click", () => { N.forEach(n => { if (canExpand(n.id)) expanded.add(n.id); }); update({ after: fit }); });
 document.getElementById("collapseAll").addEventListener("click", () => { expanded.clear(); N.filter(n => n.startupContext || n.startupRoot).forEach(n => expanded.add(n.id)); pathSet = null; update({ after: fit }); });
 document.getElementById("fit").addEventListener("click", fit);
-panel.addEventListener("click", ev => { const a = ev.target.closest("[data-go]"); if (a) select(a.dataset.go); });
+panel.addEventListener("click", ev => { const b = ev.target.closest("[data-adb-uri]"); if (b && !b.hidden) { openAdb(b.dataset.adbUri); return; } const a = ev.target.closest("[data-go]"); if (a) select(a.dataset.go); });
 window.addEventListener("resize", fit);
 intro(); update({ instant: true }); fit();
 const start = decodeURIComponent(location.hash.replace(/^#screen=/, ""));
 if (start && byId[start]) select(start);
+if (ADB_TOKEN) {
+  async function pollAdb() { await refreshAdb(); setTimeout(pollAdb, 3000); }
+  pollAdb();
+}
 </script>
 </body>
 </html>

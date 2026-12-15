@@ -115,6 +115,10 @@ def integrate(facts, directory):
             raise ValueError("startup.json: диплинк на экран вне подтверждённого пути " + nid)
         if not is_full_uri(link.get("uri")) or not isinstance(link.get("condition"), str) or not link["condition"].strip():
             raise ValueError("startup.json: диплинку нужен полный URI и условие")
+        optional = link.get("optionalParameters", [])
+        if (not isinstance(optional, list)
+                or any(not isinstance(name, str) or not re.search(r"(?:[?&])[^=&?#]+=" + re.escape("{" + name + "}") + r"(?:[&#]|$)", link["uri"]) for name in optional)):
+            raise ValueError("startup.json: optionalParameters должны быть параметрами URI")
         refs = sources(link["sources"])
         file, line = refs[0].rsplit(":", 1)
         row = {k: copy.deepcopy(v) for k, v in link.items() if k != "id"}
