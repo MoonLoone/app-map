@@ -243,7 +243,7 @@ const nodeClass = n => n.id === NO_ENTRY ? "noentry" : (n.branchRoot ? "root" : 
 document.getElementById("h1").textContent = "Карта приложения · " + META.name;
 document.getElementById("sub").textContent = [META.app, META.platform === "ios" ? "iOS" : (META.platform === "android" ? "Android" : ""), META.version && "версия " + META.version, META.commit && "коммит " + META.commit,
   META.generatedAt && META.generatedAt.slice(0, 16).replace("T", " "), "scope: " + META.scope.join(", "), diffText()].filter(Boolean).join(" · ");
-document.getElementById("footer").textContent = "Собрано скиллом app-map: факты взяты статическим анализом кода, названия экранов и подписи переходов предложила модель (помечены «модель»). Запросы показаны с запасом: всё, что достижимо по зависимостям ViewModel.";
+document.getElementById("footer").textContent = "Собрано скиллом app-map: факты взяты статическим анализом кода, названия экранов и подписи переходов предложила модель (помечены «модель»). Запросы показаны по проверенным цепочкам с условиями выполнения.";
 
 function baseText(b) {
   return [b.commit && "коммит " + b.commit, b.branch && "ветка " + b.branch, b.generatedAt && b.generatedAt.slice(0, 16).replace("T", " ")].filter(Boolean).join(", ");
@@ -304,7 +304,6 @@ N.forEach(n => {
     if ((n.deeplinks || []).length) parts.push("диплинк");
     const extraIn = new Set(E.filter(e => e.to === n.id && !e.tree && e.from !== n.id && e.type !== "back" && e.evidence !== "di" && byId[e.from]).map(e => e.from)).size;
     if (extraIn) parts.push(`+${extraIn} вх.`);
-    if ((n.insights || []).some(i => i.level === "warn")) parts.push("⚠");
     if (n.change) parts.push(n.change === "added" ? "новый" : "изменён");
   } else if (n.startupContext) parts.push("путь к фиче");
   else if (n.id === NO_ENTRY) parts.push(`экранов: ${descCount(n.id)}`);
@@ -494,15 +493,12 @@ function linkList(list, dir, n) {
   return "<ul>" + list.map(e => {
     const other = byId[dir === "in" ? e.from : (e.toScreen || e.to)] || byId[e.to];
     const back = (e.backTo || []).map(t => byId[t] ? title(byId[t]) : (BACK_TEXT[t] || t)).join(", ");
-    const extra = [e.popTo === "stackRoot" ? "с очисткой до корня текущего стека" : (TYPE[e.type] || e.type), e.label, e.cond ? (e.cond.toggles.join(", ") + (e.cond.on ? " вкл." : " выкл.")) : "", e.via && !(e.chain && e.chain.length) ? "через " + e.via : "",
-      e.fromHost ? "из оболочки нижнего меню " + e.fromHost : "", back ? "«Назад» потом: " + back : ""]
+    const extra = [e.popTo === "stackRoot" ? "с очисткой до корня текущего стека" : (TYPE[e.type] || e.type), e.label, e.cond ? (e.cond.toggles.join(", ") + (e.cond.on ? " вкл." : " выкл.")) : "",
+      e.fromHost ? "из оболочки нижнего меню" : "", back ? "«Назад» потом: " + back : ""]
       .filter(Boolean).map(esc).join(" · ");
-    const sites = (e.sites || []).slice(0, 3).map(s => `<div class="site">${esc(s)}</div>`).join("")
-      + (e.chain && e.chain.length ? `<div class="evid">цепочка вызовов: ${esc(e.chain.join(" → "))}</div>`
-        : (e.evidence && e.evidence !== "direct" && EVIDENCE[e.evidence] ? `<div class="evid">${esc(EVIDENCE[e.evidence])}</div>` : ""));
     const p = e.provenance === "llm" || e.labelBy === "llm" ? prov("llm") : "";
     const tag = other.branch !== n.branch ? `<span class="roottag">ветка «${esc(branchTitle(other.branch))}»</span>` : "";
-    return `<li><a data-go="${esc(other.id)}">${esc(title(other))}</a>${tag} <span class="note">· ${extra}</span>${p}${sites}</li>`;
+    return `<li><a data-go="${esc(other.id)}">${esc(title(other))}</a>${tag} <span class="note">· ${extra}</span>${p}</li>`;
   }).join("") + "</ul>";
 }
 function crumbs(n) {
@@ -510,47 +506,31 @@ function crumbs(n) {
   if (!chain.length) return "";
   return `<div class="crumbs">${chain.map(a => `<a data-go="${esc(a)}">${esc(title(byId[a]))}</a>`).join(" → ")} → ${esc(title(n))}</div>`;
 }
-function select(id, ctx) {
+function select(id) {
   if (!byId[id]) return;
   selected = id; pathSet = null; related = null;
   const n = byId[id], q = query;
   reveal(id);
   update();
   if (id === NO_ENTRY) { noEntryPanel(); return; }
-  const from = ctx && ctx.from && byId[ctx.from];
-  const shared = new Set(from ? from.events.map(e => e.name).filter(x => n.events.some(e => e.name === x)) : []);
-  if (from) related = new Set([from.id]);
   const inc = E.filter(e => e.to === id || e.toScreen === id), out = E.filter(e => e.from === id);
-  let h = `<h2>${esc(title(n))}${prov(n.titleBy)}</h2><div class="cls">${esc(n.cls)}${(n.vms || []).length ? " · " + n.vms.map(v => esc(v.cls)).join(", ") : ""}</div>`;
-  if (n.file) h += `<div class="site">${esc(n.file)}:${n.line}</div>`;
+  let h = `<h2>${esc(title(n))}${prov(n.titleBy)}</h2>`;
   h += crumbs(n);
   if (n.branchRoot) h += `<div class="insight info">Корень ветки: ${esc(ROOT_KIND[n.rootKind])}. Экранов в ветке: ${N.filter(x => x.branch === n.id).length}.</div>`;
   if (n.desc) h += `<p>${esc(n.desc)}${prov("llm")}</p>`;
   if (n.startupContext) h += `<p class="note">Экран на пути от запуска приложения к исследуемой фиче. Не входит в статистику фичи.</p>`;
-  else if (!n.inScope) h += `<p class="note">Экран другой фичи (${esc(n.feature)}). Подробности — в её карте.${n.branch ? "" : " На этой карте его нет: с него приходят в экраны этой фичи."}</p>`;
-  if (from) h += `<div class="insight">Вы перешли с экрана «${esc(title(from))}». Общие события (${shared.size}) подсвечены ниже, экран «${esc(title(from))}» отмечен на карте пунктиром. <a data-go="${esc(from.id)}" class="golink">← вернуться</a></div>`;
+  else if (!n.inScope) h += `<p class="note">Экран другой фичи. Подробности — в её карте.${n.branch ? "" : " На этой карте его нет: с него приходят в экраны этой фичи."}</p>`;
   if (n.change) h += `<div class="insight chg">${n.change === "added" ? "Новый с прошлой сборки" : "Изменился с прошлой сборки: " + esc((n.changeNotes || []).join("; "))}</div>`;
-  (n.insights || []).forEach(i => {
-    if (from && i.go === from.id) return;
-    if (i.go && i.events) {
-      const other = byId[i.go], list = i.events.slice(0, 8);
-      h += `<div class="insight warn">${esc(i.text)}<div class="chips">${list.map(x => `<span class="chip ev">${esc(x)}</span>`).join("")}`
-        + `${i.events.length > list.length ? ` <span class="note">и ещё ${i.events.length - list.length}</span>` : ""}</div>`
-        + `<a data-go="${esc(i.go)}" data-from="${esc(n.id)}" class="golink">Открыть экран «${esc(other ? title(other) : i.go)}» и сравнить →</a></div>`;
-    } else {
-      h += `<div class="insight ${i.level === "warn" ? "warn" : "info"}">${esc(i.text)}${i.go ? ` <a data-go="${esc(i.go)}" class="golink">открыть экран</a>` : ""}</div>`;
-    }
-  });
   if (!n.branchRoot) h += `<p><button type="button" id="pathBtn">Все пути от точек входа</button></p><div class="paths" id="paths"></div>`;
   const dls = n.deeplinks || [];
-  if (dls.length) h += `<h3>Диплинки (${dls.length})</h3>` + dls.map(d => `<div class="dl"><div class="uri">${esc(d.uri)}</div>${d.file ? `<div class="site">${esc(d.file)}:${d.line}</div>` : ""}</div>`).join("")
+  if (dls.length) h += `<h3>Диплинки (${dls.length})</h3>` + dls.map(d => `<div class="dl"><div class="uri">${esc(d.uri)}</div>${d.condition ? `<div class="note">${esc(d.condition)}</div>` : ""}</div>`).join("")
     + `<p class="note">Открывают этот экран снаружи приложения. На карте не рисуются.</p>`;
   const eps = n.entryPoints || [];
-  if (eps.length) h += `<h3>Точки входа (${eps.length})</h3><div class="links"><ul>${eps.map(ep => `<li>${esc(ENTRY_TEXT[ep.kind] || ep.title)} <span class="note">· ${esc(ep.cls)}${ep.cond ? " · " + esc(ep.cond.toggles.join(", ") + (ep.cond.on ? " вкл." : " выкл.")) : ""}</span>${ep.file ? `<div class="site">${esc(ep.file)}:${ep.line}</div>` : ""}</li>`).join("")}</ul></div>`;
+  if (eps.length) h += `<h3>Точки входа (${eps.length})</h3><div class="links"><ul>${eps.map(ep => `<li>${esc(ENTRY_TEXT[ep.kind] || ep.title)}${ep.cond ? ` <span class="note">· ${esc(ep.cond.toggles.join(", ") + (ep.cond.on ? " вкл." : " выкл."))}</span>` : ""}</li>`).join("")}</ul></div>`;
   if ((n.parts || []).length) {
     h += `<h3>Внутри экрана (${n.parts.length})</h3><p class="note">Не отдельные экраны, а части или состояния этого экрана: на карте они не рисуются.</p>`
       + `<ul class="parts">${n.parts.map(p => `<li>${esc(p.title)} <span class="note">· ${esc(p.reason)}${p.openedBy && p.openedBy.length ? " · " + esc(p.openedBy.join(", ")) : ""}</span>`
-      + `${p.desc ? `<div class="note">${esc(p.desc)}</div>` : ""}<div class="site">${esc(p.cls)} · ${esc(p.file)}:${p.line}</div></li>`).join("")}</ul>`;
+      + `${p.desc ? `<div class="note">${esc(p.desc)}</div>` : ""}</li>`).join("")}</ul>`;
   }
   if (SCREEN(n) && n.inScope && n.back) {
     h += `<h3>Кнопка «Назад»</h3><div class="links"><ul>${n.back.map(t => byId[t]
@@ -561,10 +541,10 @@ function select(id, ctx) {
   if (SCREEN(n) && n.inScope) {
     h += `<h3>События аналитики (${n.events.length})</h3>`;
     h += n.events.length
-      ? `<div class="chips">${n.events.map(e => `<span class="chip ev${(q && e.name.toLowerCase().includes(q)) || shared.has(e.name) ? " match" : ""}" title="${esc((e.part ? "из части экрана «" + e.part + "»\n" : "") + e.via + "\n" + e.file + ":" + e.line)}">${esc(e.name)}</span>`).join("")}</div>`
+      ? `<div class="chips">${n.events.map(e => `<span class="chip ev${q && e.name.toLowerCase().includes(q) ? " match" : ""}"${e.part ? ` title="${esc("из части экрана «" + e.part + "»")}"` : ""}>${esc(e.name)}</span>`).join("")}</div>`
       : `<p class="note">не найдены</p>`;
     const phase = {init:"Инициализация / повторная загрузка",action:"Действие пользователя",background:"Фоновое выполнение",before:"До открытия"};
-    const requestCard = r => `<div class="req"><div class="ep">${esc(r.endpoint)}</div><div class="when">${esc(phase[r.phase] || "")} · ${esc(r.condition || "")}</div><div class="site">${esc(r.chain || "")}</div>${r.origin ? `<div class="note">Источник: ${esc(r.origin)}</div>` : ""}${(r.sources || []).map(x => `<div class="site">${esc(x)}</div>`).join("")}</div>`;
+    const requestCard = r => `<div class="req"><div class="ep">${esc(r.endpoint)}</div><div class="when">${esc(phase[r.phase] || "")} · ${esc(r.condition || "")}</div>${r.origin ? `<div class="note">Источник: ${esc(r.origin)}</div>` : ""}</div>`;
     if (n.endpoints.length) h += `<h3>Сетевые вызовы (${n.endpoints.length})</h3><p class="note">Подтверждённые кодом цепочки; фактический запрос зависит от условий.</p>` + n.endpoints.map(requestCard).join("");
     const cached = (n.requestData || []).filter(r => r.status === "cached" || r.status === "earlier");
     if (cached.length) h += `<h3>Использование ранее полученных данных</h3>` + cached.map(requestCard).join("");
@@ -574,31 +554,31 @@ function select(id, ctx) {
   history.replaceState(null, "", "#screen=" + encodeURIComponent(id));
   const pb = document.getElementById("pathBtn");
   if (pb) pb.addEventListener("click", () => showPaths(id));
-  setTimeout(() => from ? focusOn([from.id, id]) : panTo(id), 240);
+  setTimeout(() => panTo(id), 240);
 }
 function noEntryPanel() {
   const list = kids(NO_ENTRY);
   let h = `<h2>Вход не найден</h2><p class="note">Экраны, для которых в коде не нашлось, откуда они открываются. Скорее всего, их открывают из другой фичи или через нестандартную навигацию (хост, роутер, список экранов). Ниже — экраны, с которых начинаются их цепочки.</p>`;
-  h += `<div class="links"><ul>${list.map(x => `<li><a data-go="${esc(x)}">${esc(title(byId[x]))}</a> <span class="note">· ${esc(byId[x].cls)}</span></li>`).join("")}</ul></div>`;
+  h += `<div class="links"><ul>${list.map(x => `<li><a data-go="${esc(x)}">${esc(title(byId[x]))}</a></li>`).join("")}</ul></div>`;
   panel.innerHTML = h;
   history.replaceState(null, "", "#screen=" + NO_ENTRY);
 }
 
 function intro() {
   const st = META.stats || {};
-  const warn = N.filter(n => (n.insights || []).some(i => i.level === "warn"));
   let h = `<h2>${esc(META.name)}</h2><p>${st.screens} экранов · ${st.edges} переходов · ${st.events} уникальных событий · ${st.toggles} тогглов · ${st.deeplinks || 0} диплинков</p>`;
   h += `<p class="note">При наличии стартовых маршрутов путь до фичи раскрыт сразу; остальные ветки свёрнуты. Корень каждой ветки — точка входа. Нажмите на корень или экран — раскроются экраны, в которые с него можно уйти, а справа откроется панель: переходы, диплинки, события аналитики, запросы и тогглы. Кружок справа у экрана сворачивает и раскрывает ветку. Поиск раскрывает ветки с найденными экранами. Ссылку на открытый экран можно скопировать из адресной строки.</p>`;
   if (META.startup) {
     h += `<h3>Открытие приложения</h3><p class="note">Сначала — способы запуска и первые пользовательские экраны. Стартовые пути проверены по исходникам; фактический порядок кадров не измерялся.</p><ul class="links">` +
       META.startup.roots.map(r => `<li><a data-go="${esc(r.id)}">${esc(title(byId[r.id]))}</a> · ${esc(r.condition)}</li>`).join("") + `</ul>`;
     h += `<details><summary>Способы открытия (${META.startup.ways.length})</summary>` +
-      META.startup.ways.map(w => `<p><b>${esc(w.title)}</b> · ${esc(w.condition)}<br><span class="note">${esc(w.first)}</span>${w.sources.map(x => `<div class="site">${esc(x)}</div>`).join("")}</p>`).join("") + `</details>`;
+      META.startup.ways.map(w => `<p><b>${esc(w.title)}</b> · ${esc(w.condition)}<br><span class="note">${esc(w.first)}</span></p>`).join("") + `</details>`;
   }
   h += `<h3>Точки входа (${ROOT_LIST.length})</h3><p class="note">Корни веток: экраны старта приложения, затем экраны, которые открываются из других фич или только по диплинку. </p>`;
   h += `<div class="links"><ul>${ROOT_LIST.map(r => `<li><a data-go="${esc(r.id)}">${esc(r.id === NO_ENTRY ? "Вход не найден" : r.title)}</a> <span class="note">· ${esc(ROOT_KIND[r.kind])} · экранов ${r.id === NO_ENTRY ? descCount(r.id) : N.filter(n => n.branch === r.id).length}</span></li>`).join("")}</ul></div>`;
+  const linked = N.filter(n => (n.deeplinks || []).length);
+  if (linked.length) h += `<h3>Диплинки (${linked.length} экранов)</h3><div class="links"><ul>${linked.map(n => `<li><a data-go="${esc(n.id)}">${esc(title(n))}</a>${n.deeplinks.map(d => `<div class="dl"><div class="uri">${esc(d.uri)}</div>${d.condition ? `<div class="note">${esc(d.condition)}</div>` : ""}</div>`).join("")}</li>`).join("")}</ul></div>`;
   if (st.folded) h += `<p class="note">Частей экранов свёрнуто в свои экраны: ${st.folded} (шторки, фильтры, состояния). Они перечислены в панели экрана в разделе «Внутри экрана».</p>`;
-  if (warn.length) h += `<h3>Экраны с общими событиями (${warn.length})</h3><p class="note">У этих экранов есть одинаковые события аналитики: по ним нельзя понять, на каком экране был пользователь. Откройте экран, чтобы увидеть, с каким экраном и какими событиями он совпадает.</p><div class="links"><ul>${warn.map(n => `<li><a data-go="${esc(n.id)}">${esc(title(n))}</a></li>`).join("")}</ul></div>`;
   const d = META.diff;
   if (d) {
     const add = N.filter(n => n.change === "added" && SCREEN(n)), chg = N.filter(n => n.change === "changed");
@@ -681,7 +661,7 @@ document.getElementById("startupHome").addEventListener("click", () => {
 document.getElementById("expandAll").addEventListener("click", () => { N.forEach(n => { if (canExpand(n.id)) expanded.add(n.id); }); update({ after: fit }); });
 document.getElementById("collapseAll").addEventListener("click", () => { expanded.clear(); N.filter(n => n.startupContext || n.startupRoot).forEach(n => expanded.add(n.id)); pathSet = null; update({ after: fit }); });
 document.getElementById("fit").addEventListener("click", fit);
-panel.addEventListener("click", ev => { const a = ev.target.closest("[data-go]"); if (a) select(a.dataset.go, a.dataset.from ? { from: a.dataset.from } : null); });
+panel.addEventListener("click", ev => { const a = ev.target.closest("[data-go]"); if (a) select(a.dataset.go); });
 window.addEventListener("resize", fit);
 intro(); update({ instant: true }); fit();
 const start = decodeURIComponent(location.hash.replace(/^#screen=/, ""));

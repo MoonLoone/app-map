@@ -732,7 +732,7 @@
         },
         "deeplinks": {
           "type": "array",
-          "description": "Диплинки, которые открывают экран. На графе не рисуются, показываются в панели экрана",
+          "description": "Диплинки экрана: в HTML отображаются только полные URI; route, sources и прочие технические сведения остаются в метаданных",
           "items": {
             "type": "object",
             "required": [
@@ -742,6 +742,16 @@
               "uri": {
                 "type": "string"
               },
+              "route": {
+                "type": "string"
+              },
+              "condition": {
+                "type": "string"
+              },
+              "sources": {
+                "type": "array",
+                "items": {"type": "string"}
+              },
               "file": {
                 "type": "string"
               },
@@ -750,6 +760,11 @@
               }
             }
           }
+        },
+        "deeplinkCandidates": {
+          "type": "array",
+          "items": {"type": "object"},
+          "description": "Исходные кандидаты сканера; не отображаются в HTML"
         },
         "branch": {
           "type": "string",

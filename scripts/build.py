@@ -233,6 +233,8 @@ def public_view(facts):
             e["backTo"] = [x for x in e["backTo"] if x in seen or x in ("exit", "other")]
     for n in result["nodes"]:
         n.pop("endpointCandidates", None)
+        n.pop("deeplinkCandidates", None)
+        n["deeplinks"] = [d for d in n.get("deeplinks", []) if startup.is_full_uri(d.get("uri"))]
         n.pop("requestReview", None)
         n["requestData"] = [x for x in n.get("requestData", []) if x["status"] in ("cached", "earlier")]
         n["insights"] = [i for i in n.get("insights", []) if not i.get("text", "").startswith("Вход не найден") and (not i.get("go") or i["go"] in seen)]
@@ -251,6 +253,7 @@ def public_view(facts):
     st = m["stats"]
     st["screens"] = sum(n.get("inScope") and n["kind"] in navmodel.SCREEN for n in result["nodes"])
     st["edges"] = sum(e["type"] != "back" and not e.get("startupAdded") for e in result["edges"])
+    st["deeplinks"] = sum(len(n.get("deeplinks", [])) for n in result["nodes"])
     st["events"] = len({e["name"] for n in result["nodes"] if n.get("inScope") for e in n["events"]})
     st["roots"] = {k: sum(r["kind"] == k for r in roots) for k in ("app","feature","deeplink")}
     st.pop("noEntry", None)

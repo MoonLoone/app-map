@@ -2,7 +2,13 @@
 import copy
 import json
 import os
+import re
 from pathlib import Path
+
+URI = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://[^\s/?#]+(?:[^\s]*)$")
+
+def is_full_uri(value):
+    return isinstance(value, str) and URI.fullmatch(value) is not None
 
 TYPES = {"forward", "clear", "replace", "tab", "toggle", "provide"}
 
@@ -102,6 +108,25 @@ def integrate(facts, directory):
     for n in facts["nodes"]:
         if n.get("startupContext") and n["id"] not in seen:
             raise ValueError("startup.json: недостижимый контекст " + n["id"])
+    reviewed = {}
+    for link in data.get("deeplinks", []):
+        nid = link["id"]
+        if nid not in local or nid not in seen:
+            raise ValueError("startup.json: диплинк на экран вне подтверждённого пути " + nid)
+        if not is_full_uri(link.get("uri")) or not isinstance(link.get("condition"), str) or not link["condition"].strip():
+            raise ValueError("startup.json: диплинку нужен полный URI и условие")
+        refs = sources(link["sources"])
+        file, line = refs[0].rsplit(":", 1)
+        row = {k: copy.deepcopy(v) for k, v in link.items() if k != "id"}
+        row.update(file=file, line=int(line))
+        if any(r["uri"] == row["uri"] for r in reviewed.get(nid, [])):
+            raise ValueError("startup.json: повтор URI для " + nid)
+        reviewed.setdefault(nid, []).append(row)
+    for nid, links in reviewed.items():
+        n = local[nid]
+        # Preserve the scanner's evidence, including route names, in the full JSON.
+        n["deeplinkCandidates"] = n.get("deeplinks", [])
+        n["deeplinks"] = links
     for way in data["ways"]:
         sources(way["sources"])
     meta["startup"] = {k: copy.deepcopy(data[k]) for k in ("roots", "ways", "limitations")}
