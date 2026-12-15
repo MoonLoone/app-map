@@ -519,7 +519,7 @@ N.forEach(n => (n.deeplinks || []).forEach(d => {
   deeplinksByUri.set(d.uri, previous ? previous.filter(k => optional.includes(k)) : optional);
 }));
 function deeplinkCard(d) {
-  return `<div class="dl"><div class="uri" data-adb-text>${esc(d.uri)}</div><button type="button" class="adb-link" data-adb-uri="${esc(d.uri)}" hidden title="Открыть на Android-устройстве через ADB">${esc(d.uri)}</button>${d.condition ? `<div class="note">${esc(d.condition)}</div>` : ""}</div>`;
+  return `<div class="dl"><div class="uri" data-adb-text>${esc(d.uri)}</div><button type="button" class="adb-link" data-adb-uri="${esc(d.uri)}" hidden title="Открыть на Android-устройстве через ADB">${esc(d.uri)}</button>${META.platform === "android" ? `<div class="note" data-adb-hint>Проверь доступность устройства через adb</div>` : ""}${d.condition ? `<div class="note">${esc(d.condition)}</div>` : ""}</div>`;
 }
 function syncAdbLinks() {
   panel.querySelectorAll("[data-adb-uri]").forEach(b => {
@@ -528,6 +528,8 @@ function syncAdbLinks() {
     b.disabled = adbBusy;
     const card = b.closest(".dl");
     card.querySelector("[data-adb-text]").hidden = active;
+    const hint = card.querySelector("[data-adb-hint]");
+    if (hint) hint.hidden = active || (!!ADB_TOKEN && adbDevices.length > 0 && !adbLinks.has(b.dataset.adbUri));
     card.classList.toggle("adb-active", active);
   });
 }
