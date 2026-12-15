@@ -1,11 +1,7 @@
-"""Run independent source reviews of the initial map in fresh Codex CLI sessions."""
+"""Prepare independent review tasks and collect reports without choosing an agent provider."""
 import argparse
-import concurrent.futures
 import hashlib
 import json
-import os
-import shutil
-import subprocess
 from pathlib import Path
 
 COMMON = """Ты независимый ревьюер карты мобильного приложения.
@@ -15,7 +11,7 @@ COMMON = """Ты независимый ревьюер карты мобильн
 не запускай приложение/gradle/xcodebuild и не обращайся к сети через инструменты.
 Сопоставляй карту с исходниками самостоятельно. Не считай отсутствие доказательств
 доказательством отсутствия. Проверь, что HTML не содержит догадок и непроверенных
-данных, включая скрытые. Верни по-русски APPROVED или CHANGES_REQUIRED, severity,
+данных, включая скрытые. Первой строкой верни ровно APPROVED или CHANGES_REQUIRED, далее severity,
 конкретный экран/переход/endpoint, источники файл:строка, требуемое исправление,
 границы покрытия. Не воспроизводи исходники целиком."""
 ROLES = {
@@ -34,33 +30,12 @@ ROLES = {
 Не считай декларацию эндпоинта доказательством вызова."""
 }
 
-def run_review(name, directory, scope, timeout):
-    report = directory / "validation" / (name + ".md")
-    log = directory / "validation" / (name + ".log")
-    prompt = COMMON + "\n" + ROLES[name] + "\nScope: " + scope + "\nКарта: " + str(directory)
-    cmd = ["codex", "exec", "--ephemeral", "--sandbox", "read-only", "--color", "never",
-           "-c", 'approval_policy="never"', "--output-last-message", str(report), prompt]
-    with log.open("w", encoding="utf-8") as fh:
-        try:
-            proc = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            return name, {"status":"TIMEOUT", "log":str(log)}
-    if proc.returncode != 0 or not report.is_file():
-        return name, {"status":"ERROR", "code":proc.returncode, "log":str(log)}
-    text = report.read_text(encoding="utf-8").strip()
-    import re
-    verdict = re.search(r"\b(APPROVED|CHANGES_REQUIRED)\b", text)
-    return name, {"status":verdict.group(1) if verdict else "INVALID_REPORT",
-                  "report":str(report), "log":str(log)}
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("directory")
-    ap.add_argument("--timeout", type=int, default=600)
+    ap.add_argument("--collect", action="store_true",
+                    help="collect returned reports; does not establish agent independence")
     args = ap.parse_args()
-    if not shutil.which("codex"):
-        print("ERROR: Codex CLI unavailable; independent review not performed")
-        return 2
     directory = Path(args.directory).resolve()
     files = [directory / "app-map.json", directory / "app-map.html"]
     if not all(p.is_file() for p in files):
@@ -68,23 +43,35 @@ def main():
         return 2
     out = directory / "validation"
     out.mkdir(exist_ok=True)
-    # Avoid treating a previous report as the result of a new review.
+    manifest = out / "review-session.json"
+    hashes = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
+    if not args.collect:
+        if manifest.exists() or any((out / (name + suffix)).exists()
+                                    for name in ROLES for suffix in (".md", ".task.md")):
+            print("ERROR: archive previous review before preparing fresh tasks")
+            return 2
+        scope = ", ".join(json.loads(files[0].read_text(encoding="utf-8"))["meta"]["scope"])
+        for name in ROLES:
+            prompt = COMMON + "\n" + ROLES[name] + "\nScope: " + scope + "\nКарта: " + str(directory)
+            (out / (name + ".task.md")).write_text(prompt, encoding="utf-8")
+        manifest.write_text(json.dumps({"artifactHashes": hashes}, indent=2), encoding="utf-8")
+        print("Tasks prepared; send each to a different fresh read-only agent:", out)
+        return 0
+    before = json.loads(manifest.read_text(encoding="utf-8"))["artifactHashes"]
+    results = {}
     for name in ROLES:
         p = out / (name + ".md")
-        if p.exists():
-            print("ERROR: archive existing review reports before starting fresh validation")
-            return 2
-    def hashes():
-        return {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
-    before = hashes()
-    scope = ", ".join(json.loads(files[0].read_text(encoding="utf-8"))["meta"]["scope"])
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
-        results = dict(executor.map(lambda name:run_review(name,directory,scope,args.timeout),ROLES))
-    unchanged = before == hashes()
-    summary = {"artifactHashes":before, "snapshotUnchanged":unchanged,"reviews":results}
-    (out / "summary.json").write_text(json.dumps(summary,ensure_ascii=False,indent=2),encoding="utf-8")
-    print(json.dumps(summary,ensure_ascii=False,indent=2))
+        lines = p.read_text(encoding="utf-8").strip().splitlines() if p.is_file() else []
+        verdict = lines[0].strip().strip("#* ").strip() if lines else ""
+        status = verdict if verdict in ("APPROVED", "CHANGES_REQUIRED") else ("INVALID_REPORT" if lines else "MISSING")
+        results[name] = {"status": status, "report": str(p)}
+    unchanged = before == hashes
+    summary = {"artifactHashes": before, "snapshotUnchanged": unchanged, "reviews": results,
+               "independence": "orchestrator_must_verify"}
+    (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0 if unchanged and all(x["status"] == "APPROVED" for x in results.values()) else 1
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
